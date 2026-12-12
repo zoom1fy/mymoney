@@ -139,6 +139,18 @@ async fn backup_database(
     }))
 }
 
+const RELEASE_URL_PREFIX: &str = "https://github.com/zoom1fy/mymoney/releases";
+
+#[tauri::command]
+fn open_release_page(url: String) -> Result<(), String> {
+    if !url.starts_with(RELEASE_URL_PREFIX) {
+        return Err("Недопустимый адрес релиза".into());
+    }
+
+    tauri_plugin_opener::open_url(url, None::<&str>)
+        .map_err(|e| format!("Не удалось открыть браузер: {e}"))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -153,7 +165,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_sql::Builder::default().build())
-        .invoke_handler(tauri::generate_handler![backup_database])
+        .invoke_handler(tauri::generate_handler![backup_database, open_release_page])
         .setup(|app| {
             // The plugin applies migrations by looking up the exact connection
             // string passed from JS, which contains a runtime absolute path —

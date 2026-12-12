@@ -10,6 +10,7 @@
     {
       "identifier": "http:default",
       "allow": [
+        { "url": "https://api.github.com/*" },
         { "url": "https://www.cbr-xml-daily.ru/*" },
         { "url": "https://api.frankfurter.app/*" },
         { "url": "https://api.exchangerate.host/*" },

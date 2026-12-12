@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Desktop app checks GitHub for a newer release on every launch, shows a
+  notification and keeps a download action in Settings → Updates. The manual
+  check button and the long installation instructions are gone; the section
+  either confirms the app is up to date or offers the new version. Installation
+  stays manual; the local SQLite database is untouched by an update over the
+  current version.
+
+### Changed
+
+- The Settings dialog is 1.5× wider, and its sections now use a grouped card
+  layout with clearer labels and descriptions so longer status lines fit.
+
 ## [0.1.1] - 2026-11-25
 
 ### Added

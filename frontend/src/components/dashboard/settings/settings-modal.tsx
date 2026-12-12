@@ -13,6 +13,11 @@ import {
 import { useTheme } from 'next-themes'
 import { ReactNode, useEffect, useState } from 'react'
 
+import {
+  SettingsRow,
+  SettingsSection
+} from '@/components/dashboard/settings/settings-section'
+import { UpdateSection } from '@/components/dashboard/settings/update-section'
 import { AccentButton } from '@/components/ui/buttons/accent-button'
 import { GlassCard } from '@/components/ui/cards/glass-card'
 import { ModalHeader } from '@/components/ui/modal/modal-header'
@@ -23,7 +28,6 @@ import {
   DialogHeader
 } from '@/components/ui/shadui/dialog'
 
-import { useAppVersion } from '@/hooks/use-app-version'
 import { useDatabaseBackup } from '@/hooks/use-database-backup'
 
 import { isTauri } from '@/lib/platform'
@@ -60,34 +64,13 @@ const themeOptions: { value: ThemeOption; label: ReactNode }[] = [
   }
 ]
 
-interface SettingsSectionProps {
-  icon: ReactNode
-  title: string
-  children: ReactNode
-}
-
-function SettingsSection({ icon, title, children }: SettingsSectionProps) {
-  return (
-    <section className="space-y-3">
-      <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-        {icon}
-        {title}
-      </h3>
-      <div className="space-y-4 rounded-2xl border border-border/60 bg-muted/20 p-5">
-        {children}
-      </div>
-    </section>
-  )
-}
-
-interface Props {
+interface SettingsModalProps {
   isOpen: boolean
   onOpenChange: (isOpen: boolean) => void
 }
 
-export function SettingsModal({ isOpen, onOpenChange }: Props) {
+export function SettingsModal({ isOpen, onOpenChange }: SettingsModalProps) {
   const { theme, setTheme } = useTheme()
-  const appVersion = useAppVersion()
 
   const [isMounted, setIsMounted] = useState(false)
 
@@ -106,7 +89,7 @@ export function SettingsModal({ isOpen, onOpenChange }: Props) {
       onOpenChange={onOpenChange}
     >
       <DialogContent
-        className="max-h-[90vh] w-[95vw] max-w-2xl overflow-y-auto p-0"
+        className="max-h-[90vh] w-[95vw] max-w-3xl overflow-y-auto p-0"
         showCloseButton={false}
       >
         <GlassCard
@@ -126,8 +109,14 @@ export function SettingsModal({ isOpen, onOpenChange }: Props) {
               icon={<Palette className="size-4" />}
               title="Внешний вид"
             >
-              <div className="space-y-3">
-                <p className="font-medium">Тема оформления</p>
+              <div className="space-y-3 px-5 py-4">
+                <div className="space-y-1">
+                  <p className="text-sm font-medium">Тема оформления</p>
+                  <p className="text-xs text-muted-foreground">
+                    Выберите светлую, тёмную или системную тему
+                  </p>
+                </div>
+
                 <SegmentedControl
                   className="w-full"
                   options={themeOptions}
@@ -138,35 +127,36 @@ export function SettingsModal({ isOpen, onOpenChange }: Props) {
             </SettingsSection>
 
             {isDesktop && (
-              <SettingsSection
-                icon={<Database className="size-4" />}
-                title="Данные"
-              >
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="font-medium">Резервная копия базы данных</p>
+              <>
+                <SettingsSection
+                  icon={<Database className="size-4" />}
+                  title="Данные"
+                >
+                  <SettingsRow
+                    action={
+                      <AccentButton
+                        className="w-full shrink-0 sm:w-auto"
+                        disabled={isBackingUp}
+                        size="default"
+                        type="button"
+                        onClick={() => createBackup()}
+                      >
+                        {isBackingUp ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          <Download className="size-4" />
+                        )}
+                        {isBackingUp ? 'Сохранение...' : 'Сохранить копию'}
+                      </AccentButton>
+                    }
+                    description="Сохраните снимок базы в отдельный файл"
+                    title="Резервная копия базы данных"
+                  />
+                </SettingsSection>
 
-                  <AccentButton
-                    className="w-full shrink-0 sm:w-auto"
-                    disabled={isBackingUp}
-                    size="default"
-                    type="button"
-                    onClick={() => createBackup()}
-                  >
-                    {isBackingUp ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <Download className="size-4" />
-                    )}
-                    {isBackingUp ? 'Сохранение...' : 'Сохранить копию'}
-                  </AccentButton>
-                </div>
-              </SettingsSection>
+                <UpdateSection />
+              </>
             )}
-
-            <p className="text-center text-xs text-muted-foreground">
-              MyMoney
-              {appVersion ? ` · Версия ${appVersion}` : ''}
-            </p>
           </div>
         </GlassCard>
       </DialogContent>
