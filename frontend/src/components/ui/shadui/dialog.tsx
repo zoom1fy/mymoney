@@ -81,7 +81,7 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Content
         className={cn(
-          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border-0 bg-transparent p-6 shadow-lg outline-none sm:max-w-lg',
+          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[min(32rem,calc(100%-2rem))] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border-0 bg-transparent p-6 shadow-lg outline-none',
           'data-[state=open]:animate-dialog-content-in',
           'data-[state=closed]:animate-dialog-content-out',
           className

@@ -321,6 +321,14 @@ a new dashboard is not empty.
 - Single-instance plugin focuses the existing window instead of opening a second
   pool on the same file.
 - The manual backup command uses `VACUUM INTO` for a consistent snapshot.
+- Release check is notification-only: `frontend/src/services/release.service.ts`
+  reads `releases/latest` from the GitHub API (six-hour cache in
+  `localStorage`). `AppUpdateProvider` forces one check per launch, shows a
+  toast when a newer release exists and shares the state with
+  `Settings → Updates`, which offers the download action or confirms the app is
+  current. The `open_release_page` Rust command validates the URL prefix before
+  handing it to the OS browser. Nothing is downloaded or installed
+  automatically, so no updater signing key is involved.
 
 ## 7. API reference
 

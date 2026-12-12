@@ -3,6 +3,7 @@
 import { LogOut, Settings, User } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import { useAppUpdate } from '@/components/app-update-provider'
 import { useDashboard } from '@/components/dashboard/dashboard-provider'
 import { ProfileModal } from '@/components/dashboard/profile/profile-modal'
 import { SettingsModal } from '@/components/dashboard/settings/settings-modal'
@@ -25,6 +26,7 @@ import { isTauri } from '@/lib/platform'
 export function DashboardHeader() {
   const { profile } = useDashboard()
   const { logout, isLoggingOut } = useProfile()
+  const { updateAvailable } = useAppUpdate()
   const [isProfileOpen, setIsProfileOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isMounted, setIsMounted] = useState(false)
@@ -33,12 +35,10 @@ export function DashboardHeader() {
     setIsMounted(true)
   }, [])
 
-  // Desktop build has no auth flow: profile/logout menu items are web-only.
-  // The mounted gate keeps server and first client render identical
-  // (isTauri() branches on window, which does not exist during SSR)
+  // Desktop has no auth flow; the mounted gate keeps SSR and first render equal.
   const isDesktop = isMounted && isTauri()
 
-  const getInitials = () => {
+  const getProfileInitials = () => {
     if (profile?.name) {
       return profile.name
         .split(' ')
@@ -73,24 +73,29 @@ export function DashboardHeader() {
 
         <Button
           aria-label="Настройки"
-          className="size-8 cursor-pointer"
+          className="relative size-8 cursor-pointer"
           size="sm"
           title="Настройки"
           variant="ghost"
           onClick={() => setIsSettingsOpen(true)}
         >
           <Settings className="size-4" />
+          {updateAvailable && (
+            <span
+              aria-hidden
+              className="absolute right-0.5 top-0.5 size-2 rounded-full bg-accent ring-2 ring-background"
+            />
+          )}
         </Button>
 
         {isDesktop ? (
           <Avatar className="h-8 w-8">
             <AvatarFallback className="bg-primary/10 text-primary text-xs">
-              {getInitials()}
+              {getProfileInitials()}
             </AvatarFallback>
           </Avatar>
         ) : (
           <>
-            {/* Dropdown меню профиля */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -100,7 +105,7 @@ export function DashboardHeader() {
                 >
                   <Avatar className="h-8 w-8">
                     <AvatarFallback className="bg-primary/10 text-primary text-xs">
-                      {getInitials()}
+                      {getProfileInitials()}
                     </AvatarFallback>
                   </Avatar>
                 </Button>

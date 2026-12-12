@@ -1,12 +1,13 @@
 import type { Metadata } from 'next'
 import { Manrope } from 'next/font/google'
 
-import { SITE_NAME } from '@/constants/seo.constants'
 import { AuthGuard } from '@/components/auth-guard'
 import { ThemeToaster } from '@/components/ui/feedback/theme-toaster'
 
+import { SITE_NAME } from '@/constants/seo.constants'
+
+import { AppProviders } from './app-providers'
 import './globals.css'
-import { Providers } from './providers'
 
 const manrope = Manrope({
   subsets: ['latin', 'cyrillic'],
@@ -38,10 +39,10 @@ export default function RootLayout({
       className={manrope.variable}
     >
       <body className="antialiased">
-        <Providers>
+        <AppProviders>
           <AuthGuard>{children}</AuthGuard>
           <ThemeToaster />
-        </Providers>
+        </AppProviders>
       </body>
     </html>
   )

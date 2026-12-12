@@ -5,9 +5,11 @@ import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { ThemeProvider } from 'next-themes'
 import { PropsWithChildren, useState } from 'react'
 
-// React Query + next-themes wrapper; refetch on focus is off so refetching happens only via invalidation
-export function Providers({ children }: PropsWithChildren) {
-  const [client] = useState(
+import { AppUpdateProvider } from '@/components/app-update-provider'
+
+// Refetch on focus is off; data refreshes through explicit invalidation.
+export function AppProviders({ children }: PropsWithChildren) {
+  const [queryClient] = useState(
     new QueryClient({
       defaultOptions: {
         queries: {
@@ -18,14 +20,14 @@ export function Providers({ children }: PropsWithChildren) {
   )
 
   return (
-    <QueryClientProvider client={client}>
+    <QueryClientProvider client={queryClient}>
       <ThemeProvider
         disableTransitionOnChange
         enableSystem
         attribute="class"
         defaultTheme="system"
       >
-        {children}
+        <AppUpdateProvider>{children}</AppUpdateProvider>
         <ReactQueryDevtools initialIsOpen={false} />
       </ThemeProvider>
     </QueryClientProvider>
