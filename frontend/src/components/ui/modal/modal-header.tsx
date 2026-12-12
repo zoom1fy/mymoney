@@ -5,8 +5,7 @@ import { ReactNode } from 'react'
 
 import { Button } from '@/components/ui/shadui/button'
 
-// Determines whether the action button shows Archive or Trash icon
-type ActionType = 'delete' | 'archive'
+type ModalActionType = 'delete' | 'archive'
 
 interface ModalHeaderProps {
   icon: ReactNode
@@ -15,7 +14,7 @@ interface ModalHeaderProps {
   onDelete?: () => void
   isDeleteLoading?: boolean
   isDeleteVisible?: boolean
-  actionType?: ActionType
+  actionType?: ModalActionType
   deleteIcon?: ReactNode
 }
 
@@ -29,8 +28,7 @@ export function ModalHeader({
   actionType = 'delete',
   deleteIcon
 }: ModalHeaderProps) {
-  // Pick icon based on action type (archive icon vs trash icon)
-  const defaultDeleteIcon =
+  const fallbackDeleteIcon =
     actionType === 'archive' ? (
       <Archive className="size-5" />
     ) : (
@@ -39,9 +37,16 @@ export function ModalHeader({
 
   return (
     <div className="relative">
-      {/* Decorative gradient blobs */}
-      <div className="absolute -top-10 -left-10 w-32 h-32 bg-gradient-to-r from-primary/20 via-primary/10 to-transparent rounded-full blur-2xl" />
-      <div className="absolute -bottom-10 -right-10 w-32 h-32 bg-gradient-to-l from-primary/20 via-primary/10 to-transparent rounded-full blur-2xl" />
+      {/* Plain gradients instead of blur+mask: the desktop webview composites
+          blurred, masked layers as a visible box around the close button. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -top-10 -left-10 h-40 w-40 bg-[radial-gradient(closest-side,var(--primary),transparent)] opacity-20"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -bottom-10 -right-10 h-40 w-40 bg-[radial-gradient(closest-side,var(--primary),transparent)] opacity-20"
+      />
 
       <div className="relative flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -59,9 +64,7 @@ export function ModalHeader({
           </div>
         </div>
 
-        {/* Right-side action buttons */}
         <div className="flex items-center gap-2">
-          {/* Archive / Delete action button */}
           {isDeleteVisible && onDelete && (
             <Button
               className="text-destructive hover:bg-destructive/10 cursor-pointer shrink-0 h-12 w-12 rounded-full hover:scale-110 transition-[background-color,transform] duration-200"
@@ -71,11 +74,10 @@ export function ModalHeader({
               variant="ghost"
               onClick={onDelete}
             >
-              {deleteIcon || defaultDeleteIcon}
+              {deleteIcon || fallbackDeleteIcon}
             </Button>
           )}
 
-          {/* Close button */}
           <Button
             className="rounded-full hover:bg-muted/50 transition-[background-color,transform] duration-200 hover:scale-110 cursor-pointer h-12 w-12"
             size="icon"

@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Settings dialog is 1.5× wider, and its sections now use a grouped card
   layout with clearer labels and descriptions so longer status lines fit.
 
+### Fixed
+
+- The decorative glow in modal headers no longer ends with a hard clipped edge.
+
 ## [0.1.1] - 2026-11-25
 
 ### Added
