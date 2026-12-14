@@ -5,7 +5,7 @@ import { ru } from 'date-fns/locale'
 import dayjs, { Dayjs } from 'dayjs'
 import 'dayjs/locale/ru'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import type { DayPickerLocale } from 'react-day-picker/locale'
 
 import { Button } from '@/components/ui/shadui/button'
@@ -55,8 +55,12 @@ function getPresetFromRange(from: Dayjs, to: Dayjs): PresetKey | null {
   return null
 }
 
-// Preset-based date picker with dayjs; detects which preset matches the current range for highlight
-export function DateRangePicker({ value, onChange }: Props) {
+// The active preset is derived from the range so the arrow controls always
+// shift by the unit the user sees. Memoized because filters re-render often.
+export const DateRangePicker = memo(function DateRangePicker({
+  value,
+  onChange
+}: Props) {
   const [open, setOpen] = useState(false)
 
   const fromD = dayjs(value.from)
@@ -189,4 +193,4 @@ export function DateRangePicker({ value, onChange }: Props) {
       </div>
     </div>
   )
-}
+})
