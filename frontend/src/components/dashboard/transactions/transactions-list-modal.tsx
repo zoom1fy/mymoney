@@ -1,13 +1,18 @@
 'use client'
 
 import debounce from 'lodash/debounce'
-import { AnimatePresence, motion } from 'framer-motion'
 import { ReceiptText, Search } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 
 import { GlassCard } from '@/components/ui/cards/glass-card'
 import { ModalHeader } from '@/components/ui/modal/modal-header'
-import { Button } from '@/components/ui/shadui/button'
 import {
   Dialog,
   DialogContent,
@@ -15,13 +20,14 @@ import {
 } from '@/components/ui/shadui/dialog'
 import { Input } from '@/components/ui/shadui/input'
 
-
 import { ICategory } from '@/types/category.type'
 import { ITransaction, TransactionType } from '@/types/transaction.type'
 
-import { TransactionFilters } from './transaction-filters'
-import { TransactionItem } from './transaction-list-item'
+import { DateRangePicker } from './date-range-picker'
+import { FilterType, TransactionFilters } from './transaction-filters'
 import { TransactionModal } from './transaction-modal'
+import { TransactionsFeed } from './transactions-feed'
+import { TransactionsPagination } from './transactions-pagination'
 
 const getCurrentMonthRange = () => {
   const now = new Date()
@@ -41,6 +47,8 @@ interface Props {
   pageSize?: number
 }
 
+// Transaction history modal with search, period selection, category filters
+// and a paginated list.
 export function TransactionsListModal({
   transactions,
   categories,
@@ -52,12 +60,11 @@ export function TransactionsListModal({
 }: Props) {
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
-  const [filterType, setFilterType] = useState<'all' | 'income' | 'expense'>(
-    'all'
-  )
+  const [filterType, setFilterType] = useState<FilterType>('all')
   const [filterCategory, setFilterCategory] = useState<number | 'all'>('all')
   const [currentPage, setCurrentPage] = useState(1)
   const [editingTx, setEditingTx] = useState<ITransaction | null>(null)
+  const listScrollRef = useRef<HTMLDivElement>(null)
 
   // Debounce search input by 350ms before filtering to avoid UI lag
   const updateDebounced = useMemo(
@@ -88,58 +95,148 @@ export function TransactionsListModal({
     [categories]
   )
 
+  // Segment and chips respond immediately; rebuilding the list is deferred so
+  // a long transaction set cannot block the click frame.
+  const deferredFilterType = useDeferredValue(filterType)
+  const deferredFilterCategory = useDeferredValue(filterCategory)
+
+  // Normalize searchable text and parse dates once per data/category change,
+  // not on every filter switch or keystroke.
+  const indexedTransactions = useMemo(
+    () =>
+      transactions.map(tx => ({
+        tx,
+        timestamp: new Date(tx.transactionDate).getTime(),
+        searchText: `${tx.description ?? ''} ${
+          tx.categoryId != null
+            ? (categoryMap.get(tx.categoryId)?.name ?? '')
+            : ''
+        }`.toLowerCase()
+      })),
+    [transactions, categoryMap]
+  )
+
   const filteredTransactions = useMemo(() => {
-    return transactions.filter(tx => {
-      const category = categoryMap.get(tx.categoryId!)
-      const matchesSearch = debouncedSearch
-        ? tx.description
-            ?.toLowerCase()
-            .includes(debouncedSearch.toLowerCase()) ||
-          category?.name.toLowerCase().includes(debouncedSearch.toLowerCase())
-        : true
-      const matchesType =
-        filterType === 'all'
-          ? true
-          : filterType === 'income'
-            ? tx.type === TransactionType.INCOME
-            : tx.type === TransactionType.EXPENSE
-      const matchesCategory =
-        filterCategory === 'all' ? true : tx.categoryId === filterCategory
-      const txDate = new Date(tx.transactionDate)
-      const matchesDate = txDate >= range.from && txDate <= range.to
-      return matchesSearch && matchesType && matchesCategory && matchesDate
-    })
+    const normalizedSearch = debouncedSearch.trim().toLowerCase()
+    const fromTime = range.from.getTime()
+    const toTime = range.to.getTime()
+    const result: ITransaction[] = []
+
+    // Apply cheap numeric checks before string matching so most rows skip
+    // search work entirely.
+    for (const { tx, timestamp, searchText } of indexedTransactions) {
+      if (
+        deferredFilterType === 'income' &&
+        tx.type !== TransactionType.INCOME
+      ) {
+        continue
+      }
+      if (
+        deferredFilterType === 'expense' &&
+        tx.type !== TransactionType.EXPENSE
+      ) {
+        continue
+      }
+      if (
+        deferredFilterCategory !== 'all' &&
+        tx.categoryId !== deferredFilterCategory
+      ) {
+        continue
+      }
+      if (timestamp < fromTime || timestamp > toTime) continue
+      if (normalizedSearch && !searchText.includes(normalizedSearch)) continue
+
+      result.push(tx)
+    }
+
+    return result
   }, [
-    transactions,
-    categoryMap,
+    indexedTransactions,
     debouncedSearch,
-    filterType,
-    filterCategory,
+    deferredFilterType,
+    deferredFilterCategory,
     range
+  ])
+
+  const totalPages = Math.ceil(filteredTransactions.length / pageSize)
+
+  // Edits/deletions can shrink the result set below the active page; clamp
+  // instead of leaving the user on a blank page.
+  const effectivePage = Math.min(currentPage, Math.max(totalPages, 1))
+
+  useEffect(() => {
+    if (currentPage > Math.max(totalPages, 1)) {
+      setCurrentPage(Math.max(totalPages, 1))
+    }
+  }, [currentPage, totalPages])
+
+  // A new page or filter should start from the top of the list.
+  useEffect(() => {
+    listScrollRef.current?.scrollTo({ top: 0 })
+  }, [
+    effectivePage,
+    deferredFilterType,
+    deferredFilterCategory,
+    debouncedSearch,
+    range.from,
+    range.to
   ])
 
   const paginatedTransactions = useMemo(() => {
     return filteredTransactions.slice(
-      (currentPage - 1) * pageSize,
-      currentPage * pageSize
+      (effectivePage - 1) * pageSize,
+      effectivePage * pageSize
     )
-  }, [filteredTransactions, currentPage, pageSize])
+  }, [filteredTransactions, effectivePage, pageSize])
 
-  const totalPages = Math.ceil(filteredTransactions.length / pageSize)
-
-  // Stable callback so memoized TransactionItem cards don't re-render on every keystroke
+  // Stable callbacks keep memoized list items and the date picker from
+  // re-rendering on every unrelated filter change.
   const handleEdit = useCallback((tx: ITransaction) => setEditingTx(tx), [])
 
-  const categoryForEditing = editingTx
-    ? categoryMap.get(editingTx.categoryId!)
-    : undefined
+  const handleCategoryChange = useCallback((value: number | 'all') => {
+    setFilterCategory(value)
+    setCurrentPage(1)
+  }, [])
+
+  const handleFilterTypeChange = useCallback((value: FilterType) => {
+    setFilterType(value)
+    setCurrentPage(1)
+  }, [])
+
+  const handleRangeChange = useCallback(
+    (nextRange: { from: Date; to: Date }) => {
+      onRangeChange(nextRange)
+      setCurrentPage(1)
+    },
+    [onRangeChange]
+  )
+
+  // Scroll before switching pages so the new page starts at the top.
+  const handlePageChange = useCallback((page: number) => {
+    listScrollRef.current?.scrollTo({ top: 0 })
+    setCurrentPage(page)
+  }, [])
+
+  // Transactions without a category cannot open the edit modal, which requires
+  // a category to render the form.
+  const categoryForEditing =
+    editingTx?.categoryId != null
+      ? categoryMap.get(editingTx.categoryId)
+      : undefined
+
+  // A new key restarts the feed entrance animation without keeping exiting
+  // rows absolutely positioned inside the scroll container.
+  const feedKey = `${effectivePage}-${deferredFilterType}-${deferredFilterCategory}-${debouncedSearch}`
 
   return (
     <Dialog
       open={isOpen}
       onOpenChange={onClose}
     >
-      <DialogContent className="w-[95vw] max-w-5xl sm:max-w-5xl xl:max-w-6xl p-0 max-h-[90vh] overflow-y-auto border-none bg-transparent shadow-none" showCloseButton={false}>
+      <DialogContent
+        className="w-[95vw] max-w-5xl sm:max-w-5xl xl:max-w-6xl p-0 max-h-[90vh] overflow-y-auto border-none bg-transparent shadow-none"
+        showCloseButton={false}
+      >
         <GlassCard
           className="rounded-3xl p-4 sm:p-6 md:p-10 lg:p-14 shadow-2xl"
           variant="solid"
@@ -167,87 +264,43 @@ export function TransactionsListModal({
                 />
               </div>
 
-              <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
+              <div className="shrink-0 rounded-2xl border border-border/60 bg-card/50 p-4">
+                <DateRangePicker
+                  value={range}
+                  onChange={handleRangeChange}
+                />
+              </div>
+
+              <div className="lg:flex-1 lg:min-h-0 lg:overflow-hidden">
                 <TransactionFilters
                   categories={categories}
-                  dateRange={range}
                   filterCategory={filterCategory}
                   filterType={filterType}
-                  setDateRange={r => {
-                    onRangeChange(r)
-                    setCurrentPage(1)
-                  }}
-                  setFilterCategory={v => {
-                    setFilterCategory(v)
-                    setCurrentPage(1)
-                  }}
-                  setFilterType={v => {
-                    setFilterType(v)
-                    setCurrentPage(1)
-                  }}
+                  setFilterCategory={handleCategoryChange}
+                  setFilterType={handleFilterTypeChange}
                 />
               </div>
             </div>
 
             <div className="min-w-0 lg:h-[60vh] lg:flex lg:flex-col">
-              <div className="max-h-[50vh] lg:max-h-none lg:flex-1 lg:min-h-0 overflow-y-auto pr-1 rounded-2xl border border-border/60 bg-card/50 p-2">
-                {paginatedTransactions.length === 0 ? (
-                  <div className="py-16 text-center text-muted-foreground">
-                    Транзакции не найдены
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-2">
-                    {paginatedTransactions.map(tx => (
-                      <TransactionItem
-                        category={categoryMap.get(tx.categoryId!)!}
-                        key={tx.id}
-                        transaction={tx}
-                        onEdit={handleEdit}
-                      />
-                    ))}
-                  </div>
-                )}
+              <div
+                className="relative max-h-[50vh] lg:max-h-none lg:flex-1 lg:min-h-0 overflow-y-auto pr-1 rounded-2xl border border-border/60 bg-card/50 p-2"
+                ref={listScrollRef}
+              >
+                <TransactionsFeed
+                  categoryMap={categoryMap}
+                  key={feedKey}
+                  transactions={paginatedTransactions}
+                  onEdit={handleEdit}
+                />
               </div>
 
-              {/* Pagination with windowed page buttons; height/opacity animate in and out with the list card resizing below */}
-              <AnimatePresence initial={false}>
-                {totalPages > 1 && (
-                  <motion.div
-                    key="pagination"
-                    className="overflow-hidden"
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    initial={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.3, ease: 'easeInOut' }}
-                  >
-                    <div className="mt-6 flex flex-col sm:flex-row justify-between items-center gap-4 text-sm text-muted-foreground">
-                      <p>
-                        {(currentPage - 1) * pageSize + 1}-
-                        {Math.min(currentPage * pageSize, filteredTransactions.length)}{' '}
-                        из {filteredTransactions.length}
-                      </p>
-                      <div className="flex gap-1">
-                        {Array.from({ length: totalPages })
-                          .map((_, i) => (
-                            <Button
-                              className="w-8 h-8 p-0"
-                              key={i}
-                              size="sm"
-                              variant={currentPage === i + 1 ? 'default' : 'outline'}
-                              onClick={() => setCurrentPage(i + 1)}
-                            >
-                              {i + 1}
-                            </Button>
-                          ))
-                          .slice(
-                            Math.max(0, currentPage - 3),
-                            Math.min(totalPages, currentPage + 2)
-                          )}
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              <TransactionsPagination
+                currentPage={effectivePage}
+                pageSize={pageSize}
+                totalCount={filteredTransactions.length}
+                onPageChange={handlePageChange}
+              />
             </div>
           </div>
         </GlassCard>

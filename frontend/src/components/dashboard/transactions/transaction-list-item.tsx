@@ -3,18 +3,20 @@ import { ru } from 'date-fns/locale'
 import { HelpCircle } from 'lucide-react'
 import { memo } from 'react'
 
-import { useCurrencies } from '@/hooks/use-currencies'
-import { applyAlphaToHex } from '@/lib/color-utils'
-import { categoryIcons, ICategory } from '@/types/category.type'
+import { ICategory, categoryIcons } from '@/types/category.type'
 import { ITransaction, TransactionType } from '@/types/transaction.type'
+
+import { useCurrencies } from '@/hooks/use-currencies'
+
+import { applyAlphaToHex } from '@/lib/color-utils'
 
 type Props = {
   transaction: ITransaction
-  category: ICategory
+  category?: ICategory
   onEdit: (transaction: ITransaction) => void
 }
 
-// Memoized so typing in search doesn't re-render the whole list on each keystroke
+// Memoized so unchanged rows survive list updates without re-rendering.
 export const TransactionItem = memo(function TransactionItem({
   transaction: tx,
   category,
@@ -30,12 +32,12 @@ export const TransactionItem = memo(function TransactionItem({
 
   return (
     <div
-      className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl border border-transparent cursor-pointer touch-manipulation transition-all duration-200 hover:bg-card hover:border-primary/20 hover:shadow-sm hover:-translate-y-px"
+      className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl border border-transparent cursor-pointer touch-manipulation transition-all duration-200 hover:bg-card hover:border-primary/20 hover:shadow-sm"
       onClick={() => onEdit(tx)}
     >
       <div
         className="size-11 sm:size-12 rounded-xl flex items-center justify-center shrink-0"
-        style={{ backgroundColor: applyAlphaToHex(color, 0.50) }}
+        style={{ backgroundColor: applyAlphaToHex(color, 0.5) }}
       >
         <IconComponent className="size-5 sm:size-6 text-white" />
       </div>
