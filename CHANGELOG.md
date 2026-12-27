@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-27
+
 ### Added
 
 - Desktop app checks GitHub for a newer release on every launch, shows a
@@ -175,6 +177,7 @@ pipeline that builds and publishes both.
 - Licensed under AGPL-3.0.
 - The user interface is in Russian; the API and the README are in English.
 
-[Unreleased]: https://github.com/zoom1fy/mymoney/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/zoom1fy/mymoney/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/zoom1fy/mymoney/releases/tag/v0.1.2
 [0.1.1]: https://github.com/zoom1fy/mymoney/releases/tag/v0.1.1
 [0.1.0]: https://github.com/zoom1fy/mymoney/releases/tag/v0.1.0
