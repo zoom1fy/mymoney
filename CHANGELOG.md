@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Transaction updates now verify that all referenced accounts and categories
+  belong to the current user, and all API input is validated by a global
+  validation pipe.
+- Transaction list pagination on the web backend now uses proper keyset cursors
+  and caps the page size.
+- The refresh cookie lifetime matches the refresh JWT, token refresh is no
+  longer counted against the strict auth rate limit, and concurrent 401s share
+  a single refresh request without retry loops.
+- Client IP headers are preserved through nginx so API rate limits apply per
+  user instead of sharing one bucket across all clients.
+
 ## [0.1.2] - 2026-12-27
 
 ### Added
