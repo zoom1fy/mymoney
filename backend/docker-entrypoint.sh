@@ -10,11 +10,11 @@ done
 echo "Redis is ready"
 
 echo "Syncing database schema to contract..."
-if npm run prisma:migrate; then
+if node_modules/.bin/prisma-next migrate; then
   echo "Migrations applied successfully"
 else
   echo "No migration path yet, syncing schema directly..."
-  npx prisma-next db update
+  node_modules/.bin/prisma-next db update
 fi
 
 echo "Starting application..."

@@ -23,7 +23,7 @@
     "prisma:migrate": "prisma-next migrate",
     "prisma:migrate:dev": "prisma-next migration plan",
     "prisma:verify": "prisma-next db verify",
-    "docker:start": "sh ./docker-entrypoint.sh npm run start:prod",
+    "docker:start": "sh ./docker-entrypoint.sh node dist/main",
     "docker:start:dev": "sh ./docker-entrypoint.sh npm run start:dev"
   },
   "dependencies": {

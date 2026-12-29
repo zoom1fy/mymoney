@@ -1,22 +1,45 @@
 FROM oven/bun:1.2.18-alpine AS deps
-
 WORKDIR /app
 
 COPY package.json bun.lock ./
-RUN bun install --frozen-lockfile
+RUN --mount=type=cache,id=bun-backend,target=/root/.bun/install/cache \
+    bun install --frozen-lockfile
 
-FROM node:24-alpine
+FROM oven/bun:1.2.18-alpine AS builder
+WORKDIR /app
 
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+RUN bun run prisma:generate
+RUN bun run build
+
+FROM oven/bun:1.2.18-alpine AS prod-deps
+WORKDIR /app
+
+COPY package.json bun.lock ./
+RUN --mount=type=cache,id=bun-backend,target=/root/.bun/install/cache \
+    bun install --frozen-lockfile --production
+
+FROM node:24-alpine AS runner
 WORKDIR /app
 
 RUN apk add --no-cache netcat-openbsd
 
-COPY --from=deps /app/node_modules ./node_modules
+ENV NODE_ENV=production
 
-COPY . .
-COPY docker-entrypoint.sh /docker-entrypoint.sh
-RUN chmod +x /docker-entrypoint.sh
-RUN npm run prisma:generate
-RUN npm run build
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/docker-entrypoint.sh ./docker-entrypoint.sh
+# prisma-next migrate reads its config, contract source and migration snapshots
+# at startup; the fallback db update uses the same contract source.
+COPY --from=builder /app/prisma-next.config.ts ./prisma-next.config.ts
+COPY --from=builder /app/src/prisma/contract.prisma ./src/prisma/contract.prisma
+COPY --from=builder /app/src/prisma/contract.json ./src/prisma/contract.json
+COPY --from=builder /app/migrations ./migrations
 
-CMD ["sh", "-c", "until nc -z db 5432; do echo 'Waiting for DB...'; sleep 1; done; npm run docker:start"]
+RUN chmod +x ./docker-entrypoint.sh
+
+EXPOSE 3000
+
+CMD ["sh", "-c", "until nc -z db 5432; do echo 'Waiting for DB...'; sleep 1; done; exec sh ./docker-entrypoint.sh node dist/main"]
