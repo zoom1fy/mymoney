@@ -50,6 +50,19 @@ axiosWithAuth.interceptors.request.use(config => {
   return config
 })
 
+// Share a single refresh request across concurrent 401s so parallel calls
+// (e.g. dashboard queries, multiple tabs) do not rotate the token repeatedly.
+let refreshPromise: Promise<unknown> | null = null
+
+const refreshTokensOnce = () => {
+  if (!refreshPromise) {
+    refreshPromise = authService.getNewTokens().finally(() => {
+      refreshPromise = null
+    })
+  }
+  return refreshPromise
+}
+
 // Auto-refresh access token on 401; retry the original request once
 axiosWithAuth.interceptors.response.use(
   config => config,
@@ -59,21 +72,27 @@ axiosWithAuth.interceptors.response.use(
       throw error
     }
 
-    const originalRequest = error.config
+    const originalRequest = error?.config
 
+    // `isRetry` prevents an infinite loop when the retried request still fails.
     if (
-      error?.response?.status === 401 ||
-      catchError(error) === 'jwt expired' ||
-      (catchError(error) === 'jwt must be provided' &&
-        error.config &&
-        !error.config.isRetry)
+      originalRequest &&
+      !originalRequest.isRetry &&
+      (error?.response?.status === 401 ||
+        catchError(error) === 'jwt expired' ||
+        catchError(error) === 'jwt must be provided')
     ) {
       originalRequest.isRetry = true
       try {
-        await authService.getNewTokens()
+        await refreshTokensOnce()
         return axiosWithAuth.request(originalRequest)
-      } catch (error) {
-        if (catchError(error) === 'jwt expired') removeTokenStorage()
+      } catch (refreshError) {
+        if (
+          catchError(refreshError) === 'jwt expired' ||
+          (refreshError as { response?: { status?: number } })?.response?.status === 401
+        ) {
+          removeTokenStorage()
+        }
       }
     }
 

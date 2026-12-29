@@ -265,6 +265,78 @@ describe('TransactionService', () => {
       const result: any = await service.findAll(userId, {});
       expect(result.data.length).toBeGreaterThanOrEqual(0);
     });
+
+    it('should apply keyset pagination after the cursor transaction', async () => {
+      const cursorTransaction = {
+        id: 20,
+        transactionDate: new Date('2024-01-20T00:00:00Z'),
+        userId,
+      };
+      const items: any[] = Array.from({ length: 21 }, (_, i) => ({
+        id: 100 - i,
+        amount: '10',
+        type: TransactionType.INCOME,
+        transactionDate: new Date('2024-01-19T00:00:00Z'),
+        accountId: 1,
+        categoryId: 1,
+      }));
+      dbMock.orm.Transaction.first.mockResolvedValueOnce(cursorTransaction);
+      dbMock.orm.Transaction.all.mockResolvedValueOnce(items as never);
+
+      const expectedNextCursor = items[20].id;
+      const result: any = await service.findAll(userId, { take: 20, cursor: 20 });
+
+      expect(result.data).toHaveLength(20);
+      expect(result.nextCursor).toBe(expectedNextCursor);
+      expect(dbMock.orm.Transaction.where).toHaveBeenCalledWith({ id: 20, userId });
+      expect(dbMock.orm.Transaction.skip).not.toHaveBeenCalled();
+      expect(dbMock.orm.Transaction.where).toHaveBeenCalledWith(expect.any(Function));
+
+      const predicate = dbMock.orm.Transaction.where.mock.calls.find(
+        ([arg]) => typeof arg === 'function'
+      )?.[0] as (fields: any) => any;
+      const fields = {
+        transactionDate: {
+          lt: jest.fn((value: unknown) => ({ field: 'transactionDate', op: 'lt', value })),
+          eq: jest.fn((value: unknown) => ({ field: 'transactionDate', op: 'eq', value })),
+        },
+        id: {
+          lt: jest.fn((value: unknown) => ({ field: 'id', op: 'lt', value })),
+        },
+      };
+
+      const expr = predicate(fields);
+      expect(expr.kind).toBe('or');
+      expect(expr.exprs).toHaveLength(2);
+      expect(expr.exprs[0]).toEqual({
+        field: 'transactionDate',
+        op: 'lt',
+        value: cursorTransaction.transactionDate,
+      });
+      expect(expr.exprs[1].kind).toBe('and');
+      expect(expr.exprs[1].exprs).toEqual([
+        { field: 'transactionDate', op: 'eq', value: cursorTransaction.transactionDate },
+        { field: 'id', op: 'lt', value: 20 },
+      ]);
+    });
+
+    it('should return an empty page for a missing or foreign cursor', async () => {
+      dbMock.orm.Transaction.first.mockResolvedValueOnce(null);
+
+      const result = await service.findAll(userId, { take: 20, cursor: 999 });
+
+      expect(result).toEqual({ data: [], nextCursor: null });
+      expect(dbMock.orm.Transaction.where).toHaveBeenCalledWith({ id: 999, userId });
+      expect(dbMock.orm.Transaction.all).not.toHaveBeenCalled();
+    });
+
+    it('should clamp take to the supported maximum', async () => {
+      dbMock.orm.Transaction.all.mockResolvedValueOnce([] as never);
+
+      await service.findAll(userId, { take: 5000 });
+
+      expect(dbMock.orm.Transaction.take).toHaveBeenCalledWith(1001);
+    });
   });
 
   describe('getSummary()', () => {
@@ -356,6 +428,7 @@ describe('TransactionService', () => {
       dbMock.orm.Transaction.first.mockResolvedValueOnce(transaction);
       const result = await service.findOne(userId, 5);
       expect(result).toEqual(transaction);
+      expect(dbMock.orm.Transaction.where).toHaveBeenCalledWith({ id: 5, userId });
     });
 
     it('should throw NotFoundException if not found', async () => {
@@ -420,12 +493,14 @@ describe('TransactionService', () => {
       const existing = {
         id: 20,
         accountId,
+        categoryId,
         type: TransactionType.INCOME,
         amount: '100',
         account: { userId },
       };
       dbMock.orm.Transaction.first.mockResolvedValueOnce(existing);
       dbMock.orm.Account.all.mockResolvedValueOnce([{ id: accountId, isDeleted: false }] as never);
+      dbMock.orm.Category.first.mockResolvedValueOnce({ id: categoryId, userId });
       // balance reads: first reverse-read 1000, then apply-read 900 (after reverse)
       dbMock.orm.Account.first
         .mockResolvedValueOnce({ id: accountId, currentBalance: '1000', userId })
@@ -457,6 +532,128 @@ describe('TransactionService', () => {
       await expect(
         service.update(userId, 21, { amount: 60, type: TransactionType.EXPENSE })
       ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('should throw NotFoundException when accountId is not owned by user', async () => {
+      dbMock.orm.Transaction.first.mockResolvedValueOnce({
+        id: 22,
+        accountId,
+        categoryId,
+        type: TransactionType.INCOME,
+        amount: '100',
+        userId,
+      });
+      dbMock.orm.Account.all.mockResolvedValueOnce([] as never);
+
+      await expect(
+        service.update(userId, 22, {
+          amount: 50,
+          accountId: 999,
+          type: TransactionType.EXPENSE,
+        })
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      expect(dbMock.orm.Account.update).not.toHaveBeenCalled();
+    });
+
+    it('should throw NotFoundException when targetAccountId is not owned by user', async () => {
+      dbMock.orm.Transaction.first.mockResolvedValueOnce({
+        id: 25,
+        accountId,
+        categoryId,
+        type: TransactionType.INCOME,
+        amount: '100',
+        userId,
+      });
+      dbMock.orm.Account.all.mockResolvedValueOnce([{ id: accountId, isDeleted: false }] as never);
+
+      await expect(
+        service.update(userId, 25, {
+          type: TransactionType.TRANSFER,
+          targetAccountId: 999,
+        })
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      expect(dbMock.orm.Account.update).not.toHaveBeenCalled();
+    });
+
+    it('should throw NotFoundException when categoryId is not owned by user', async () => {
+      dbMock.orm.Transaction.first.mockResolvedValueOnce({
+        id: 23,
+        accountId,
+        categoryId,
+        type: TransactionType.INCOME,
+        amount: '100',
+        userId,
+      });
+      dbMock.orm.Account.all.mockResolvedValueOnce([{ id: accountId, isDeleted: false }] as never);
+      dbMock.orm.Category.first.mockResolvedValueOnce(null);
+
+      await expect(service.update(userId, 23, { categoryId: 999 })).rejects.toBeInstanceOf(
+        NotFoundException
+      );
+
+      expect(dbMock.orm.Category.where).toHaveBeenCalledWith({ id: 999, userId });
+      expect(dbMock.orm.Account.update).not.toHaveBeenCalled();
+    });
+
+    it('should throw NotFoundException when TRANSFER categoryId is not owned by user', async () => {
+      dbMock.orm.Transaction.first.mockResolvedValueOnce({
+        id: 26,
+        accountId,
+        categoryId,
+        type: TransactionType.INCOME,
+        amount: '100',
+        userId,
+      });
+      dbMock.orm.Account.all.mockResolvedValueOnce([
+        { id: accountId, isDeleted: false },
+        { id: targetAccountId, isDeleted: false },
+      ] as never);
+      dbMock.orm.Category.first.mockResolvedValueOnce(null);
+
+      await expect(
+        service.update(userId, 26, {
+          type: TransactionType.TRANSFER,
+          targetAccountId,
+          categoryId: 999,
+        })
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('should reject non-positive amount on update', async () => {
+      dbMock.orm.Transaction.first.mockResolvedValueOnce({
+        id: 27,
+        accountId,
+        categoryId,
+        type: TransactionType.INCOME,
+        amount: '100',
+        userId,
+      });
+
+      await expect(service.update(userId, 27, { amount: -50 })).rejects.toBeInstanceOf(
+        BadRequestException
+      );
+      expect(dbMock.orm.Account.all).not.toHaveBeenCalled();
+      expect(dbMock.orm.Account.update).not.toHaveBeenCalled();
+    });
+
+    it('should throw BadRequestException when updating to TRANSFER without targetAccountId', async () => {
+      dbMock.orm.Transaction.first.mockResolvedValueOnce({
+        id: 24,
+        accountId,
+        categoryId,
+        type: TransactionType.INCOME,
+        amount: '100',
+        userId,
+      });
+
+      await expect(service.update(userId, 24, { type: TransactionType.TRANSFER })).rejects.toThrow(
+        'Для перевода нужен целевой аккаунт'
+      );
+
+      expect(dbMock.orm.Account.all).not.toHaveBeenCalled();
+      expect(dbMock.orm.Account.update).not.toHaveBeenCalled();
     });
   });
 });

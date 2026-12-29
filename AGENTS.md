@@ -184,10 +184,10 @@ platform. On Linux that means `libwebkit2gtk-4.1-dev`,
 
 `.env` and its variants are git-ignored. Never commit real secrets.
 
-Note: the refresh JWT lifetime is controlled by `JWT_REFRESH_EXPIRES_IN`, but the
-httpOnly cookie expiry is currently fixed at one day
-(`AuthService.EXPIRE_DAY_REFRESH`). Keep both in mind when changing auth
-settings.
+Note: the refresh JWT lifetime is controlled by `JWT_REFRESH_EXPIRES_IN`. The
+httpOnly cookie expiry mirrors the refresh token's `exp` claim (decoded in
+`AuthService.addRefreshTokenToResponse`, with a one-day fallback if `exp` is
+missing), so changing `JWT_REFRESH_EXPIRES_IN` updates both automatically.
 
 ## 5. Root commands
 
@@ -274,8 +274,11 @@ them with a firewall or an additional Compose override.
 - Password reset tokens are single-use and consumed in the same transaction as
   the password update.
 - Rate limits: nginx `30 r/s` per IP (`burst=50`), `5 r/min` on `/api/auth/*`
-  (`burst=3`), max 10 concurrent connections per IP; NestJS adds a global
-  `30 requests / 10 s` limit and `5 / min` on auth routes.
+  (`burst=3`), except exact `/api/auth/login/access-token` which uses the
+  general zone (`burst=20`), max 10 concurrent connections per IP; NestJS adds a
+  global `30 requests / 10 s` limit, `5 / min` on login, register, verify-email,
+  resend-code, forgot-password and reset-password, `60 / min` on
+  `login/access-token`, and leaves logout on the global limit.
 
 ### Dashboard and currency
 
