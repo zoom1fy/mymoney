@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { and, or } from '@prisma/orm-postgres/orm-client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { DbTransactionContext } from '../prisma/db';
 import { money } from '../prisma/money';
@@ -125,19 +126,41 @@ export class TransactionService {
   }
 
   async findAll(userId: string, query: GetTransactionsDto) {
-    const take = Number(query.take ?? 20);
-    const cursor = query.cursor ? Number(query.cursor) : undefined;
+    const rawTake = Number(query.take ?? 20);
+    const take = Math.min(Math.max(Number.isFinite(rawTake) ? Math.trunc(rawTake) : 20, 1), 1000);
+    const cursorId = query.cursor ? Number(query.cursor) : undefined;
     const { accountId, type, from, to } = query;
+
+    let cursorTransaction: { id: number; transactionDate: Date } | null = null;
+    if (cursorId !== undefined) {
+      // Scope the cursor lookup to the user so foreign IDs behave like unknown cursors.
+      cursorTransaction = await this.prisma.db.orm.public.Transaction.where({
+        id: cursorId,
+        userId,
+      }).first();
+      if (!cursorTransaction) {
+        return { data: [], nextCursor: null };
+      }
+    }
 
     let chain = this.prisma.db.orm.public.Transaction.where({ userId });
     if (accountId) chain = chain.where({ accountId });
     if (type) chain = chain.where({ type });
     if (from) chain = chain.where((t) => t.transactionDate.gte(new Date(from)));
     if (to) chain = chain.where((t) => t.transactionDate.lte(new Date(to)));
+    if (cursorTransaction) {
+      const cursorDate = cursorTransaction.transactionDate;
+      const cursorRowId = cursorTransaction.id;
+      chain = chain.where((t) =>
+        or(
+          t.transactionDate.lt(cursorDate),
+          and(t.transactionDate.eq(cursorDate), t.id.lt(cursorRowId))
+        )
+      );
+    }
 
     const results = await chain
       .orderBy([(t) => t.transactionDate.desc(), (t) => t.id.desc()])
-      .skip(cursor ? 1 : 0)
       .take(take + 1)
       .all();
 

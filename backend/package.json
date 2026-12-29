@@ -109,7 +109,8 @@
       }
     },
     "moduleNameMapper": {
-      "^@prisma/orm-postgres/runtime$": "<rootDir>/../test/mocks/orm-postgres-runtime.ts"
+      "^@prisma/orm-postgres/runtime$": "<rootDir>/../test/mocks/orm-postgres-runtime.ts",
+      "^@prisma/orm-postgres/orm-client$": "<rootDir>/../test/mocks/orm-postgres-orm-client.ts"
     },
     "collectCoverageFrom": [
       "**/*.(t|j)s"
