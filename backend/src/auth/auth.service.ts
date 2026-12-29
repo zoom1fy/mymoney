@@ -19,8 +19,6 @@ import { randomInt } from 'crypto';
 
 @Injectable()
 export class AuthService {
-  static readonly EXPIRE_DAY_REFRESH = 1;
-
   constructor(
     private jwt: JwtService,
     private userService: UserService,
@@ -221,14 +219,18 @@ export class AuthService {
     return randomInt(100000, 999999).toString();
   }
 
-  // Sets the refresh token as an httpOnly cookie so the client cannot access it via JS
+  // Sets the refresh token as an httpOnly cookie so the client cannot access it via JS.
+  // Cookie expiry mirrors the refresh JWT exp so the browser neither drops a still-valid
+  // token nor keeps one the API will reject after JWT_REFRESH_EXPIRES_IN changes.
   addRefreshTokenToResponse(res: Response, refreshToken: string) {
-    const expiresIn = new Date();
-    expiresIn.setDate(expiresIn.getDate() + AuthService.EXPIRE_DAY_REFRESH);
+    const decoded = this.jwt.decode<{ exp?: number } | null>(refreshToken);
+    const expires = decoded?.exp
+      ? new Date(decoded.exp * 1000)
+      : new Date(Date.now() + 24 * 60 * 60 * 1000);
 
     res.cookie(this.tokenConfig.refreshTokenName, refreshToken, {
       ...this.tokenConfig.refreshTokenCookieOptions,
-      expires: expiresIn,
+      expires,
     });
   }
 
