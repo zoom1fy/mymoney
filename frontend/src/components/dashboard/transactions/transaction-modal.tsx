@@ -44,8 +44,8 @@ import { IAccount } from '@/types/account.type'
 import { ICategory } from '@/types/category.type'
 import { ITransaction, TransactionType } from '@/types/transaction.type'
 
-import { useAccounts } from '@/hooks/use-accounts'
-import { useTransactions } from '@/hooks/use-transactions'
+import { useAccountById, useAccounts } from '@/hooks/use-accounts'
+import { useTransactionMutations } from '@/hooks/use-transactions'
 
 import { cn } from '@/lib/cn'
 
@@ -92,7 +92,7 @@ export function TransactionModal({
   onOpenChange
 }: Props) {
   const isEdit = mode === 'edit'
-  const { accounts, isLoading: accountsLoading, useAccountById } = useAccounts()
+  const { accounts, isLoading: accountsLoading } = useAccounts()
   const {
     createTransaction,
     updateTransaction,
@@ -100,7 +100,7 @@ export function TransactionModal({
     isCreating,
     isUpdating,
     isDeleting
-  } = useTransactions()
+  } = useTransactionMutations()
 
   const [isConfirmOpen, setIsConfirmOpen] = useState(false)
   const [isCloseConfirmOpen, setIsCloseConfirmOpen] = useState(false)
@@ -191,7 +191,8 @@ export function TransactionModal({
       if (isEdit && transaction) {
         await updateTransaction({
           id: transaction.id,
-          data: payload
+          data: payload,
+          previous: transaction
         })
       } else {
         await createTransaction(payload)

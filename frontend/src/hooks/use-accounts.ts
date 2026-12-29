@@ -7,6 +7,18 @@ import { toast } from 'sonner'
 
 import { IAccount, ICreateAccount, IUpdateAccount } from '@/types/account.type'
 
+export function useAccountById(id?: string | number) {
+  return useQuery({
+    queryKey: ['account', id],
+    queryFn: () => accountService.getById(Number(id)),
+    enabled: !!id,
+    select: acc => ({
+      ...acc,
+      currentBalance: Number(acc.currentBalance)
+    })
+  })
+}
+
 // API sends currentBalance as string; normalise to number on read + optimistic updates kept in sync
 export function useAccounts() {
   const queryClient = useQueryClient()
@@ -21,17 +33,6 @@ export function useAccounts() {
         currentBalance: Number(acc.currentBalance)
       }))
   })
-
-  const useAccountById = (id?: string | number) =>
-    useQuery({
-      queryKey: ['account', id],
-      queryFn: () => accountService.getById(Number(id)),
-      enabled: !!id,
-      select: acc => ({
-        ...acc,
-        currentBalance: Number(acc.currentBalance)
-      })
-    })
 
   // Optimistic create: insert temp account instantly, swap with server response on success
   const createMutation = useMutation({
@@ -130,7 +131,6 @@ export function useAccounts() {
   return {
     accounts,
     isLoading,
-    useAccountById,
 
     createAccount: createMutation.mutateAsync,
     isCreating: createMutation.isPending,

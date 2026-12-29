@@ -37,8 +37,7 @@ export function ArchiveModal({ isExpense }: ArchiveModalProps) {
     isExpense ? 'expense' : 'income'
   )
 
-  const { archived, unarchiveCategory, isUnarchiving } =
-    useCategories(isExpense)
+  const { archived, unarchiveCategory, isUnarchiving } = useCategories()
 
   // Memoised filter + sort: tab → search → alphabetical
   const filteredCategories = useMemo(() => {

@@ -57,7 +57,7 @@ export function CategoryModal({
     isCreating,
     isUpdating,
     isDeleting
-  } = useCategories(isExpense)
+  } = useCategories()
   const [isOpen, setIsOpen] = useState(false)
   const [isConfirmOpen, setIsConfirmOpen] = useState(false)
   const [isCloseConfirmOpen, setIsCloseConfirmOpen] = useState(false)

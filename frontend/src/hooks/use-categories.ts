@@ -8,12 +8,12 @@ import { toast } from 'sonner'
 import { ICategory, ICreateCategory } from '@/types/category.type'
 
 // Active + archived are fetched separately so the UI can show/hide archived categories
-export function useCategories(isExpense: boolean) {
+export function useCategories() {
   const queryClient = useQueryClient()
 
   /** Active categories (visible in dropdowns and panel) */
   const { data: categories = [], isLoading } = useQuery({
-    queryKey: ['categories', isExpense],
+    queryKey: ['categories'],
     queryFn: () => categoryService.getAll(),
     staleTime: 1000 * 60
   })
@@ -29,7 +29,7 @@ export function useCategories(isExpense: boolean) {
   const createMutation = useMutation({
     mutationFn: (data: ICreateCategory) => categoryService.create(data),
     onSuccess: newCategory => {
-      queryClient.setQueryData<ICategory[]>(['categories', isExpense], old => [
+      queryClient.setQueryData<ICategory[]>(['categories'], old => [
         ...(old ?? []),
         newCategory
       ])
@@ -47,7 +47,7 @@ export function useCategories(isExpense: boolean) {
     mutationFn: ({ id, data }: { id: number; data: ICreateCategory }) =>
       categoryService.update(id, data),
     onSuccess: updated => {
-      queryClient.setQueryData<ICategory[]>(['categories', isExpense], old =>
+      queryClient.setQueryData<ICategory[]>(['categories'], old =>
         (old ?? []).map(c => (c.id === updated.id ? updated : c))
       )
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
@@ -59,13 +59,31 @@ export function useCategories(isExpense: boolean) {
     }
   })
 
-  /** Archive: remove from active list and refresh the archived list */
+  /** Archive: remove the category and its descendants from active, then refresh */
   const deleteMutation = useMutation({
     mutationFn: (id: number) => categoryService.delete(id),
     onSuccess: (_, id) => {
-      queryClient.setQueryData<ICategory[]>(['categories', isExpense], old =>
-        (old ?? []).filter(c => c.id !== id)
-      )
+      queryClient.setQueryData<ICategory[]>(['categories'], old => {
+        const list = old ?? []
+        // Backend archives descendants recursively, so mirror that in the cache
+        const removedIds = new Set<number>([id])
+        let foundChild = true
+        while (foundChild) {
+          foundChild = false
+          for (const category of list) {
+            if (
+              category.parentId != null &&
+              removedIds.has(category.parentId) &&
+              !removedIds.has(category.id)
+            ) {
+              removedIds.add(category.id)
+              foundChild = true
+            }
+          }
+        }
+        return list.filter(c => !removedIds.has(c.id))
+      })
+      queryClient.invalidateQueries({ queryKey: ['categories'] })
       queryClient.invalidateQueries({ queryKey: ['categories_archived'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
 
@@ -85,10 +103,12 @@ export function useCategories(isExpense: boolean) {
         (old ?? []).filter(c => c.id !== unarchived.id)
       )
 
-      queryClient.setQueryData<ICategory[]>(['categories', isExpense], old => [
-        ...(old ?? []),
-        unarchived
-      ])
+      queryClient.setQueryData<ICategory[]>(['categories'], old => {
+        const list = old ?? []
+        return list.some(c => c.id === unarchived.id) ? list : [...list, unarchived]
+      })
+      queryClient.invalidateQueries({ queryKey: ['categories'] })
+      queryClient.invalidateQueries({ queryKey: ['categories_archived'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
 
       toast.success('Категория восстановлена')

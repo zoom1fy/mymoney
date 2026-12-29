@@ -3,6 +3,7 @@
 import { endOfMonth, startOfMonth } from 'date-fns'
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -80,10 +81,10 @@ export function DashboardProvider({ children }: PropsWithChildren) {
     staleTime: 1000 * 60
   })
 
-  const setRange = (fromDate: Date, toDate: Date) => {
+  const setRange = useCallback((fromDate: Date, toDate: Date) => {
     setFrom(fromDate.toISOString())
     setTo(toDate.toISOString())
-  }
+  }, [])
 
   const type = isExpense ? TransactionType.EXPENSE : TransactionType.INCOME
   const rawSummary = type === TransactionType.EXPENSE ? data?.expenseSummary : data?.incomeSummary
@@ -91,22 +92,25 @@ export function DashboardProvider({ children }: PropsWithChildren) {
   const donutData = useMemo(() => (rawSummary ? mapSummary(rawSummary) : []), [rawSummary])
   const total = useMemo(() => donutData.reduce((sum, item) => sum + item.value, 0), [donutData])
 
-  const value: DashboardContextValue = {
-    profile: data?.profile,
-    accounts: data?.accounts ?? [],
-    categoryTotals: data?.categoryTotals ?? [],
-    baseCurrencyCode: data?.baseCurrencyCode ?? BASE_CURRENCY_CODE,
-    categories: data?.categories ?? [],
-    archivedCategories: data?.archivedCategories ?? [],
-    donutData,
-    total,
-    isExpense,
-    setIsExpense,
-    from,
-    to,
-    setRange,
-    isLoading
-  }
+  const value: DashboardContextValue = useMemo(
+    () => ({
+      profile: data?.profile,
+      accounts: data?.accounts ?? [],
+      categoryTotals: data?.categoryTotals ?? [],
+      baseCurrencyCode: data?.baseCurrencyCode ?? BASE_CURRENCY_CODE,
+      categories: data?.categories ?? [],
+      archivedCategories: data?.archivedCategories ?? [],
+      donutData,
+      total,
+      isExpense,
+      setIsExpense,
+      from,
+      to,
+      setRange,
+      isLoading
+    }),
+    [data, donutData, total, isExpense, from, to, setRange, isLoading]
+  )
 
   return (
     <DashboardContext.Provider value={value}>

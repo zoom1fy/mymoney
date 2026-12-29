@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useAccounts } from './use-accounts'
+import { useAccountById, useAccounts } from './use-accounts'
 import { accountService } from '@/services/account.service'
 import React from 'react'
 
@@ -28,7 +28,7 @@ function createWrapper() {
 
 describe('useAccounts', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    vi.resetAllMocks()
   })
 
   it('returns empty array before data loads', () => {
@@ -86,5 +86,39 @@ describe('useAccounts', () => {
     await result.current.deleteAccount(1)
 
     expect(accountService.delete).toHaveBeenCalledWith(1)
+  })
+})
+
+describe('useAccountById', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+  })
+
+  it('is disabled when id is undefined', () => {
+    const { result } = renderHook(() => useAccountById(undefined), { wrapper: createWrapper() })
+
+    expect(accountService.getById).not.toHaveBeenCalled()
+    expect(result.current.data).toBeUndefined()
+  })
+
+  it('fetches an account by id and normalises currentBalance to number', async () => {
+    const account = {
+      id: 7,
+      name: 'Savings',
+      currentBalance: '250.75',
+      currencyCode: 'RUB',
+      createdAt: '',
+      updatedAt: '',
+      isDeleted: false,
+      currencySymbol: '₽',
+    }
+    vi.mocked(accountService.getById).mockResolvedValueOnce(account as any)
+
+    const { result } = renderHook(() => useAccountById(7), { wrapper: createWrapper() })
+
+    await waitFor(() => expect(result.current.data).toBeDefined())
+
+    expect(accountService.getById).toHaveBeenCalledWith(7)
+    expect(result.current.data?.currentBalance).toBe(250.75)
   })
 })
