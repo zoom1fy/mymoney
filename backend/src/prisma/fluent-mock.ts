@@ -18,6 +18,8 @@ export type ChainMock = {
   take: jest.Mock;
   include: jest.Mock;
   select: jest.Mock;
+  groupBy: jest.Mock;
+  aggregate: jest.Mock;
   first: jest.Mock;
   all: jest.Mock;
   create: jest.Mock;
@@ -29,9 +31,10 @@ export type ChainMock = {
 export function createChainMock(): ChainMock {
   const chain: Record<string, unknown> = {};
 
-  for (const method of ['where', 'orderBy', 'skip', 'take', 'include', 'select']) {
+  for (const method of ['where', 'orderBy', 'skip', 'take', 'include', 'select', 'groupBy']) {
     chain[method] = jest.fn(() => chain);
   }
+  chain.aggregate = jest.fn().mockResolvedValue([]);
   chain.first = jest.fn(() => null);
   chain.all = jest.fn(() => []);
   chain.create = jest.fn((data: Record<string, unknown> | undefined) => ({

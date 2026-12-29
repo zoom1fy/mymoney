@@ -6,7 +6,7 @@ import { ExchangeRateService } from './exchange-rate.service';
 import { CurrencyController } from './currency.controller';
 
 @Module({
-  imports: [HttpModule],
+  imports: [HttpModule.register({ timeout: 5000 })],
   controllers: [CurrencyController],
   providers: [CurrencyService, ExchangeRateService, PrismaService],
   exports: [CurrencyService, ExchangeRateService],

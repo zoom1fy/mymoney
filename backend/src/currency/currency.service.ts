@@ -48,6 +48,8 @@ type RateFetcher = (from: string, to: string) => Promise<number | null>;
 @Injectable()
 export class CurrencyService {
   private readonly sources: { name: string; fetch: RateFetcher }[];
+  private readonly rateCacheTtlMs = 5 * 60 * 1000;
+  private readonly rateCache = new Map<string, { rate: number; expiresAt: number }>();
 
   private isCrypto(from: string, to: string): boolean {
     return (
@@ -102,12 +104,25 @@ export class CurrencyService {
   async getExchangeRate(from: string, to: string): Promise<number> {
     if (from === to) return 1;
 
+    const cacheKey = `${from}:${to}`;
+    const cached = this.rateCache.get(cacheKey);
+    if (cached) {
+      if (cached.expiresAt > Date.now()) return cached.rate;
+      this.rateCache.delete(cacheKey);
+    }
+
     const errors: string[] = [];
 
     for (const source of this.sources) {
       try {
         const rate = await source.fetch(from, to);
-        if (rate !== null) return rate;
+        if (rate !== null) {
+          this.rateCache.set(cacheKey, {
+            rate,
+            expiresAt: Date.now() + this.rateCacheTtlMs,
+          });
+          return rate;
+        }
       } catch (err) {
         errors.push(`${source.name}: ${(err as Error).message}`);
       }

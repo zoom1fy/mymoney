@@ -33,5 +33,11 @@
       "jest",
       "node"
     ]
-  }
+  },
+  // Prisma Next migrations are ESM scripts run by the CLI, not app sources.
+  "exclude": [
+    "node_modules",
+    "dist",
+    "migrations"
+  ]
 }

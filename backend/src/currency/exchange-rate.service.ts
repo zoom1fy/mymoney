@@ -1,33 +1,51 @@
-import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { BASE_CURRENCY } from '../common/constants/base-currency.constant';
 import { CurrencyCode } from '../common/enums/currency.enum';
 import { PrismaService } from '../prisma/prisma.service';
 import { CurrencyService } from './currency.service';
 
 @Injectable()
-export class ExchangeRateService implements OnApplicationBootstrap {
+export class ExchangeRateService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly syncIntervalMs = 3 * 60 * 60 * 1000;
+  private syncTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     private prisma: PrismaService,
     private currencyService: CurrencyService
   ) {}
 
-  async onApplicationBootstrap() {
-    await this.syncRates();
-    setInterval(() => void this.syncRates(), this.syncIntervalMs);
+  onApplicationBootstrap() {
+    void this.runSyncSafely();
+    this.syncTimer = setInterval(() => void this.runSyncSafely(), this.syncIntervalMs);
+  }
+
+  onModuleDestroy() {
+    if (this.syncTimer) {
+      clearInterval(this.syncTimer);
+      this.syncTimer = null;
+    }
+  }
+
+  private async runSyncSafely() {
+    try {
+      await this.syncRates();
+    } catch {
+      // Keep the scheduler alive if a sync fails outside per-currency handling.
+    }
   }
 
   async syncRates() {
     const currencies = Object.values(CurrencyCode).filter((c) => c !== BASE_CURRENCY);
-    for (const from of currencies) {
-      try {
-        const rate = await this.currencyService.getExchangeRate(from, BASE_CURRENCY);
-        await this.upsertRate(from, rate);
-      } catch {
-        // skip if rate unavailable
-      }
-    }
+    await Promise.all(
+      currencies.map(async (from) => {
+        try {
+          const rate = await this.currencyService.getExchangeRate(from, BASE_CURRENCY);
+          await this.upsertRate(from, rate);
+        } catch {
+          // skip if rate unavailable
+        }
+      })
+    );
   }
 
   /** Convert an amount from any currency into the base currency using the latest stored rate. */
@@ -58,10 +76,12 @@ export class ExchangeRateService implements OnApplicationBootstrap {
     map.set(base, 1);
 
     const missing = currencies.filter((c) => c !== base && !map.has(c));
-    for (const from of missing) {
-      const rate = await this.fetchAndStoreRate(from);
-      if (rate !== null) map.set(from, rate);
-    }
+    await Promise.all(
+      missing.map(async (from) => {
+        const rate = await this.fetchAndStoreRate(from);
+        if (rate !== null) map.set(from, rate);
+      })
+    );
 
     return map;
   }

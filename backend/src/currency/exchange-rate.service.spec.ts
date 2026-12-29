@@ -2,6 +2,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ExchangeRateService } from './exchange-rate.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CurrencyService } from './currency.service';
+import { CurrencyCode } from '../common/enums/currency.enum';
+import { BASE_CURRENCY } from '../common/constants/base-currency.constant';
 import { createPrismaDbMock } from '../prisma/fluent-mock';
 
 describe('ExchangeRateService', () => {
@@ -30,46 +32,13 @@ describe('ExchangeRateService', () => {
   });
 
   afterEach(() => {
+    service?.onModuleDestroy();
     jest.clearAllTimers();
     jest.useRealTimers();
   });
 
   it('should be defined', () => {
     expect(service).toBeDefined();
-  });
-
-  describe('convertToBaseCurrency()', () => {
-    it('should return amount as-is for RUB', async () => {
-      const result = await service.convertToBaseCurrency(100, 'RUB');
-      expect(result).toBe(100);
-      expect(dbMock.orm.ExchangeRate.first).not.toHaveBeenCalled();
-    });
-
-    it('should multiply amount by stored rate', async () => {
-      dbMock.orm.ExchangeRate.first.mockResolvedValueOnce({
-        from: 'USD',
-        to: 'RUB',
-        rate: '90.5',
-      });
-      const result = await service.convertToBaseCurrency(100, 'USD');
-      expect(result).toBe(9050);
-    });
-
-    it('should live-fetch rate if not in DB', async () => {
-      mockCurrencyService.getExchangeRate.mockResolvedValueOnce(95);
-      dbMock.orm.ExchangeRate.upsert.mockResolvedValueOnce({});
-      const result = await service.convertToBaseCurrency(100, 'GBP');
-      expect(result).toBe(9500);
-      expect(mockCurrencyService.getExchangeRate).toHaveBeenCalledWith('GBP', 'RUB');
-      expect(dbMock.orm.ExchangeRate.upsert).toHaveBeenCalled();
-    });
-
-    // When both DB and live API are unavailable, preserve the original amount.
-    it('should return amount as-is if live fetch also fails', async () => {
-      mockCurrencyService.getExchangeRate.mockRejectedValueOnce(new Error('API down'));
-      const result = await service.convertToBaseCurrency(100, 'XYZ');
-      expect(result).toBe(100);
-    });
   });
 
   describe('getRatesToBaseCurrency()', () => {
@@ -106,6 +75,59 @@ describe('ExchangeRateService', () => {
       expect(result.has('GRAM')).toBe(false);
       expect(result.size).toBe(1);
     });
+
+    it('should live-fetch missing currencies in parallel', async () => {
+      dbMock.orm.ExchangeRate.all.mockResolvedValueOnce([] as never);
+      const resolvers = new Map<string, (rate: number) => void>();
+      mockCurrencyService.getExchangeRate.mockImplementation(
+        (from: string) =>
+          new Promise<number>((resolve) => {
+            resolvers.set(from, resolve);
+          })
+      );
+      dbMock.orm.ExchangeRate.upsert.mockResolvedValue({});
+
+      const promise = service.getRatesToBaseCurrency(['USD', 'EUR']);
+      await Promise.resolve();
+
+      expect(resolvers.has('USD')).toBe(true);
+      expect(resolvers.has('EUR')).toBe(true);
+
+      resolvers.get('USD')!(90.5);
+      resolvers.get('EUR')!(98.2);
+      const result = await promise;
+
+      expect(result.get('USD')).toBe(90.5);
+      expect(result.get('EUR')).toBe(98.2);
+    });
+  });
+
+  describe('lifecycle', () => {
+    it('should start the initial sync in the background without blocking bootstrap', () => {
+      mockCurrencyService.getExchangeRate.mockReturnValue(new Promise(() => {}));
+
+      const result = service.onApplicationBootstrap();
+
+      expect(result).toBeUndefined();
+      expect(mockCurrencyService.getExchangeRate).toHaveBeenCalledWith('USD', 'RUB');
+      expect(jest.getTimerCount()).toBe(1);
+    });
+
+    it('should clear the sync interval on module destroy', () => {
+      mockCurrencyService.getExchangeRate.mockResolvedValue(90);
+      dbMock.orm.ExchangeRate.upsert.mockResolvedValue({});
+
+      service.onApplicationBootstrap();
+      const callsBeforeDestroy: number = mockCurrencyService.getExchangeRate.mock.calls.length;
+      expect(callsBeforeDestroy).toBeGreaterThan(0);
+      expect(jest.getTimerCount()).toBe(1);
+
+      service.onModuleDestroy();
+      expect(jest.getTimerCount()).toBe(0);
+
+      jest.advanceTimersByTime(3 * 60 * 60 * 1000);
+      expect(mockCurrencyService.getExchangeRate).toHaveBeenCalledTimes(callsBeforeDestroy);
+    });
   });
 
   describe('syncRates()', () => {
@@ -121,6 +143,40 @@ describe('ExchangeRateService', () => {
       expect(mockCurrencyService.getExchangeRate).toHaveBeenCalledWith('USD', 'RUB');
       expect(mockCurrencyService.getExchangeRate).toHaveBeenCalledWith('EUR', 'RUB');
       expect(dbMock.orm.ExchangeRate.upsert).toHaveBeenCalled();
+    });
+
+    it('should fetch all currencies concurrently', async () => {
+      const resolvers = new Map<string, (rate: number) => void>();
+      mockCurrencyService.getExchangeRate.mockImplementation(
+        (from: string) =>
+          new Promise<number>((resolve) => {
+            resolvers.set(from, resolve);
+          })
+      );
+      dbMock.orm.ExchangeRate.upsert.mockResolvedValue({});
+
+      const promise = service.syncRates();
+
+      expect(resolvers.has('USD')).toBe(true);
+      expect(resolvers.has('EUR')).toBe(true);
+
+      for (const resolve of resolvers.values()) resolve(50);
+      await promise;
+
+      expect(dbMock.orm.ExchangeRate.upsert).toHaveBeenCalledTimes(resolvers.size);
+    });
+
+    it('should continue syncing other currencies when one fails', async () => {
+      mockCurrencyService.getExchangeRate.mockImplementation((from: string) => {
+        if (from === 'USD') return Promise.reject(new Error('API down'));
+        return Promise.resolve(50);
+      });
+      dbMock.orm.ExchangeRate.upsert.mockResolvedValue({});
+
+      await service.syncRates();
+
+      const nonBaseCurrencies = Object.values(CurrencyCode).filter((c) => c !== BASE_CURRENCY);
+      expect(dbMock.orm.ExchangeRate.upsert).toHaveBeenCalledTimes(nonBaseCurrencies.length - 1);
     });
 
     // Individual API failures should not prevent other currencies from syncing.

@@ -1,4 +1,5 @@
 import { Module, Global } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { TasksService } from './tasks.service';
 import { TasksProcessor } from './tasks.processor';
@@ -8,11 +9,15 @@ import { SeedModule } from '../seed/seed.module';
 @Global()
 @Module({
   imports: [
-    BullModule.forRoot({
-      connection: {
-        host: process.env.REDIS_HOST || 'localhost',
-        port: Number(process.env.REDIS_PORT) || 6379,
-      },
+    BullModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        connection: {
+          host: config.get<string>('REDIS_HOST') || 'localhost',
+          port: Number(config.get<string>('REDIS_PORT')) || 6379,
+        },
+      }),
     }),
     BullModule.registerQueue({ name: 'tasks' }),
     MailModule,

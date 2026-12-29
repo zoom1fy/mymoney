@@ -50,6 +50,7 @@ model PasswordResetToken {
   createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id])
+  @@index([userId, createdAt])
 }
 
 model Currency {
@@ -103,6 +104,8 @@ model Account {
   currency     Currency        @relation(fields: [currencyCode], references: [code])
 
   transactions Transaction[]
+
+  @@index([userId, isDeleted])
 }
 
 model Category {
@@ -125,6 +128,7 @@ model Category {
   transactions Transaction[]
 
   @@unique([userId, name])
+  @@index([userId, isArchived])
 }
 
 model Transaction {
@@ -144,4 +148,7 @@ model Transaction {
   account  Account   @relation(fields: [accountId], references: [id])
   category Category? @relation(fields: [categoryId], references: [id])
   currency Currency  @relation(fields: [currencyCode], references: [code])
+  @@index([userId, transactionDate, id])
+  @@index([userId, type, transactionDate])
+  @@index([accountId])
 }

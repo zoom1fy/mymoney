@@ -49,6 +49,13 @@ fn migrations() -> Vec<SqlxMigration> {
             include_str!("../migrations/0004_transaction_balance_triggers.sql").into(),
             false,
         ),
+        SqlxMigration::new(
+            5,
+            "performance_indexes".into(),
+            MigrationType::ReversibleUp,
+            include_str!("../migrations/0005_performance_indexes.sql").into(),
+            false,
+        ),
     ]
 }
 

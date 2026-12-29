@@ -340,43 +340,23 @@ describe('TransactionService', () => {
   });
 
   describe('getSummary()', () => {
-    it('should return aggregated sums grouped by category in RUB', async () => {
-      dbMock.orm.Transaction.all.mockResolvedValueOnce([
-        {
-          id: 1,
-          amount: '500',
-          currencyCode: 'USD',
-          categoryId: 1,
-          category: { id: 1, name: 'Food', color: '#ff0000' },
-          userId,
-          type: TransactionType.EXPENSE,
-          transactionDate: new Date('2024-01-15'),
-        },
-        {
-          id: 2,
-          amount: '300',
-          currencyCode: 'USD',
-          categoryId: 2,
-          category: { id: 2, name: 'Transport', color: '#00ff00' },
-          userId,
-          type: TransactionType.EXPENSE,
-          transactionDate: new Date('2024-01-20'),
-        },
-        {
-          id: 3,
-          amount: '100',
-          currencyCode: 'RUB',
-          categoryId: null,
-          category: null,
-          userId,
-          type: TransactionType.EXPENSE,
-          transactionDate: new Date('2024-01-25'),
-        },
+    it('should aggregate by category, convert mixed currencies to RUB and sort descending', async () => {
+      dbMock.orm.Transaction.aggregate.mockResolvedValueOnce([
+        { categoryId: 1, currencyCode: 'USD', total: '500' }, // 500 * 90 = 45000
+        { categoryId: 1, currencyCode: 'RUB', total: '250.55' }, // + 250.55 = 45250.55
+        { categoryId: 2, currencyCode: 'USD', total: '300' }, // 300 * 90 = 27000
+        { categoryId: 3, currencyCode: 'EUR', total: '100.25' }, // 100.25 * 100 = 10025
+        { categoryId: null, currencyCode: 'RUB', total: '100' },
+      ] as never);
+      dbMock.orm.Category.all.mockResolvedValueOnce([
+        { id: 1, name: 'Food', color: '#ff0000' },
+        { id: 2, name: 'Transport', color: '#00ff00' },
+        { id: 3, name: 'Rent', color: null },
       ] as never);
       mockExchangeRateService.getRatesToBaseCurrency.mockResolvedValueOnce(
         new Map([
           ['USD', 90],
-          ['RUB', 1],
+          ['EUR', 100],
         ])
       );
 
@@ -386,39 +366,178 @@ describe('TransactionService', () => {
         to: '2024-01-31',
       });
 
-      expect(result).toHaveLength(3);
-      expect(result[0]).toEqual({
-        categoryId: 1,
-        categoryName: 'Food',
-        categoryColor: '#ff0000',
-        totalAmount: 45000,
-      });
-      expect(result[1]).toEqual({
-        categoryId: 2,
-        categoryName: 'Transport',
-        categoryColor: '#00ff00',
-        totalAmount: 27000,
-      });
-      expect(result[2]).toEqual({
-        categoryId: null,
-        categoryName: 'Без категории',
-        categoryColor: null,
-        totalAmount: 100,
-      });
+      expect(result).toEqual([
+        {
+          categoryId: 1,
+          categoryName: 'Food',
+          categoryColor: '#ff0000',
+          totalAmount: 45250.55,
+        },
+        {
+          categoryId: 2,
+          categoryName: 'Transport',
+          categoryColor: '#00ff00',
+          totalAmount: 27000,
+        },
+        {
+          categoryId: 3,
+          categoryName: 'Rent',
+          categoryColor: null,
+          totalAmount: 10025,
+        },
+        {
+          categoryId: null,
+          categoryName: 'Без категории',
+          categoryColor: null,
+          totalAmount: 100,
+        },
+      ]);
+
+      expect(dbMock.orm.Transaction.groupBy).toHaveBeenCalledWith('categoryId', 'currencyCode');
+      expect(dbMock.orm.Transaction.aggregate).toHaveBeenCalledWith(expect.any(Function));
+      expect(mockExchangeRateService.getRatesToBaseCurrency).toHaveBeenCalledTimes(1);
+      expect(mockExchangeRateService.getRatesToBaseCurrency).toHaveBeenCalledWith(['USD', 'EUR']);
+      expect(dbMock.orm.Category.where).toHaveBeenCalledWith({ userId });
+      expect(dbMock.orm.Transaction.all).not.toHaveBeenCalled();
+      expect(dbMock.orm.Transaction.include).not.toHaveBeenCalled();
+
+      const aggregateBuilder = dbMock.orm.Transaction.aggregate.mock.calls[0][0] as (agg: {
+        sum: jest.Mock;
+      }) => unknown;
+      const sum = jest.fn();
+      aggregateBuilder({ sum });
+      expect(sum).toHaveBeenCalledWith('amount');
+
+      const categoryFilter = dbMock.orm.Category.where.mock.calls.find(
+        ([arg]) => typeof arg === 'function'
+      )?.[0] as ((c: { id: { in: jest.Mock } }) => unknown) | undefined;
+      const inFn = jest.fn();
+      categoryFilter?.({ id: { in: inFn } });
+      expect(inFn).toHaveBeenCalledWith([1, 2, 3]);
     });
 
-    it('should filter by date range', async () => {
-      dbMock.orm.Transaction.all.mockResolvedValueOnce([] as never);
+    it('should fall back to "Без категории" for null categoryId', async () => {
+      dbMock.orm.Transaction.aggregate.mockResolvedValueOnce([
+        { categoryId: null, currencyCode: 'RUB', total: '100' },
+      ] as never);
+
+      const result = await service.getSummary(userId, { type: TransactionType.EXPENSE });
+
+      expect(result).toEqual([
+        {
+          categoryId: null,
+          categoryName: 'Без категории',
+          categoryColor: null,
+          totalAmount: 100,
+        },
+      ]);
+      expect(dbMock.orm.Category.all).not.toHaveBeenCalled();
+      expect(dbMock.orm.Transaction.all).not.toHaveBeenCalled();
+    });
+
+    it('should fall back for a missing category row', async () => {
+      dbMock.orm.Transaction.aggregate.mockResolvedValueOnce([
+        { categoryId: 999, currencyCode: 'RUB', total: '50' },
+      ] as never);
+      dbMock.orm.Category.all.mockResolvedValueOnce([] as never);
+
+      const result = await service.getSummary(userId, { type: TransactionType.EXPENSE });
+
+      expect(result).toEqual([
+        {
+          categoryId: 999,
+          categoryName: 'Без категории',
+          categoryColor: null,
+          totalAmount: 50,
+        },
+      ]);
+    });
+
+    it('should round totals to two decimals', async () => {
+      dbMock.orm.Transaction.aggregate.mockResolvedValueOnce([
+        { categoryId: 1, currencyCode: 'RUB', total: '10.126' },
+        { categoryId: 2, currencyCode: 'RUB', total: '5.554' },
+      ] as never);
+      dbMock.orm.Category.all.mockResolvedValueOnce([
+        { id: 1, name: 'Food', color: '#ff0000' },
+        { id: 2, name: 'Transport', color: '#00ff00' },
+      ] as never);
+
+      const result = await service.getSummary(userId, { type: TransactionType.EXPENSE });
+
+      expect(result).toEqual([
+        {
+          categoryId: 1,
+          categoryName: 'Food',
+          categoryColor: '#ff0000',
+          totalAmount: 10.13,
+        },
+        {
+          categoryId: 2,
+          categoryName: 'Transport',
+          categoryColor: '#00ff00',
+          totalAmount: 5.55,
+        },
+      ]);
+    });
+
+    it('should treat null or non-numeric aggregate totals as zero', async () => {
+      dbMock.orm.Transaction.aggregate.mockResolvedValueOnce([
+        { categoryId: null, currencyCode: 'RUB', total: null },
+        { categoryId: 1, currencyCode: 'RUB', total: 'not-a-number' },
+      ] as never);
+      dbMock.orm.Category.all.mockResolvedValueOnce([
+        { id: 1, name: 'Food', color: '#ff0000' },
+      ] as never);
+
+      const result = await service.getSummary(userId, { type: TransactionType.EXPENSE });
+
+      expect(result).toEqual([
+        {
+          categoryId: null,
+          categoryName: 'Без категории',
+          categoryColor: null,
+          totalAmount: 0,
+        },
+        {
+          categoryId: 1,
+          categoryName: 'Food',
+          categoryColor: '#ff0000',
+          totalAmount: 0,
+        },
+      ]);
+    });
+
+    it('should filter by date range and return [] when no rows match', async () => {
+      dbMock.orm.Transaction.aggregate.mockResolvedValueOnce([] as never);
       const result = await service.getSummary(userId, {
         type: TransactionType.INCOME,
         from: '2024-06-01',
         to: '2024-06-30',
       });
+
       expect(dbMock.orm.Transaction.where).toHaveBeenCalledWith({
         userId,
         type: TransactionType.INCOME,
       });
+
+      const predicateCalls = dbMock.orm.Transaction.where.mock.calls
+        .map(([arg]) => arg)
+        .filter((arg): arg is (t: unknown) => unknown => typeof arg === 'function');
+      expect(predicateCalls).toHaveLength(2);
+
+      const gte = jest.fn();
+      const lte = jest.fn();
+      for (const predicate of predicateCalls) {
+        predicate({ transactionDate: { gte, lte } });
+      }
+      expect(gte).toHaveBeenCalledWith(new Date('2024-06-01'));
+      expect(lte).toHaveBeenCalledWith(new Date('2024-06-30'));
+
       expect(result).toEqual([]);
+      expect(mockExchangeRateService.getRatesToBaseCurrency).not.toHaveBeenCalled();
+      expect(dbMock.orm.Category.all).not.toHaveBeenCalled();
+      expect(dbMock.orm.Transaction.all).not.toHaveBeenCalled();
     });
   });
 

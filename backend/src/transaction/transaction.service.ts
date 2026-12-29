@@ -6,6 +6,7 @@ import { money } from '../prisma/money';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
 import { ExchangeRateService } from '../currency/exchange-rate.service';
+import { BASE_CURRENCY } from '../common/constants/base-currency.constant';
 import { TransactionType } from './enums/transaction-type.enum';
 import { GetTransactionsDto } from './dto/get-transactions.dto';
 import { GetTransactionSummaryDto } from './dto/get-transaction-summary.dto';
@@ -170,34 +171,56 @@ export class TransactionService {
   async getSummary(userId: string, query: GetTransactionSummaryDto) {
     const { type, from, to } = query;
 
-    let chain = this.prisma.db.orm.public.Transaction.include('category', (c) =>
-      c.select('id', 'name', 'color')
-    ).where({ userId, type });
+    // Aggregate in SQL so large histories do not load every transaction row into memory.
+    let chain = this.prisma.db.orm.public.Transaction.where({ userId, type });
     if (from) chain = chain.where((t) => t.transactionDate.gte(new Date(from)));
     if (to) chain = chain.where((t) => t.transactionDate.lte(new Date(to)));
 
-    const transactions = await chain.all();
+    const rows = await chain
+      .groupBy('categoryId', 'currencyCode')
+      .aggregate((agg) => ({ total: agg.sum('amount') }));
 
-    if (transactions.length === 0) return [];
+    if (rows.length === 0) return [];
 
-    const currencies = [...new Set(transactions.map((t) => t.currencyCode))];
-    const rateMap = await this.exchangeRateService.getRatesToBaseCurrency(currencies);
+    const baseCurrency = String(BASE_CURRENCY);
+    const currencies = [
+      ...new Set(rows.map((row) => row.currencyCode).filter((code) => code !== baseCurrency)),
+    ];
+    // Avoid querying exchange rates with an empty IN list when everything is already in the base currency.
+    const rateMap =
+      currencies.length > 0
+        ? await this.exchangeRateService.getRatesToBaseCurrency(currencies)
+        : new Map<string, number>([[baseCurrency, 1]]);
+
+    const categoryIds = [
+      ...new Set(rows.map((row) => row.categoryId).filter((id): id is number => id !== null)),
+    ];
+    // Archived categories are included on purpose: historical transactions can still reference them.
+    const categories =
+      categoryIds.length > 0
+        ? await this.prisma.db.orm.public.Category.where({ userId })
+            .where((c) => c.id.in(categoryIds))
+            .all()
+        : [];
+    const categoryMap = new Map(categories.map((category) => [category.id, category]));
 
     const rubTotals = new Map<number, { name: string; color: string | null; total: number }>();
 
-    for (const transaction of transactions) {
-      const amount = Number(transaction.amount);
-      const rate = rateMap.get(transaction.currencyCode) ?? 1;
+    for (const row of rows) {
+      const numericTotal = Number(row.total ?? 0);
+      const amount = Number.isNaN(numericTotal) ? 0 : numericTotal;
+      const rate = rateMap.get(row.currencyCode) ?? 1;
       const rubAmount = amount * rate;
 
-      const categoryId = transaction.categoryId ?? 0;
+      const categoryId = row.categoryId ?? 0;
+      const category = row.categoryId !== null ? categoryMap.get(row.categoryId) : undefined;
       const existing = rubTotals.get(categoryId);
       if (existing) {
         existing.total += rubAmount;
       } else {
         rubTotals.set(categoryId, {
-          name: transaction.category?.name ?? 'Без категории',
-          color: transaction.category?.color ?? null,
+          name: category?.name ?? 'Без категории',
+          color: category?.color ?? null,
           total: rubAmount,
         });
       }

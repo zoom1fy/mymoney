@@ -30,7 +30,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'177a335280b3c1de394ebcfc468e224fab5ec7be37a4393fab7586e664f72147'>;
+  StorageHashBase<'744b95b5a2052d6ebe919cded1e1aa41208b94ec945dd0fb5bf6b8ba2546e468'>;
 export type ExecutionHash =
   ExecutionHashBase<'ac0f10639b88b0f4012f42216c277b1809c486102bc8e9fda224cfa5f9bcb7f7'>;
 export type ProfileHash =
@@ -581,6 +581,12 @@ type ContractBase = Omit<
               uniques: readonly [];
               indexes: readonly [
                 {
+                  readonly name: 'account_userId_isDeleted_idx_aae6e545';
+                  readonly prefix: 'account_userId_isDeleted_idx';
+                  readonly columns: readonly ['userId', 'isDeleted'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'account_userId_idx_a489d58a';
                   readonly prefix: 'account_userId_idx';
                   readonly columns: readonly ['userId'];
@@ -762,6 +768,12 @@ type ContractBase = Omit<
               uniques: readonly [{ readonly columns: readonly ['userId', 'name'] }];
               indexes: readonly [
                 {
+                  readonly name: 'category_userId_isArchived_idx_20eddf35';
+                  readonly prefix: 'category_userId_isArchived_idx';
+                  readonly columns: readonly ['userId', 'isArchived'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'category_userId_idx_a489d58a';
                   readonly prefix: 'category_userId_idx';
                   readonly columns: readonly ['userId'];
@@ -913,6 +925,12 @@ type ContractBase = Omit<
               uniques: readonly [];
               indexes: readonly [
                 {
+                  readonly name: 'passwordResetToken_userId_createdAt_idx_f726f04a';
+                  readonly prefix: 'passwordResetToken_userId_createdAt_idx';
+                  readonly columns: readonly ['userId', 'createdAt'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'passwordResetToken_userId_idx_a489d58a';
                   readonly prefix: 'passwordResetToken_userId_idx';
                   readonly columns: readonly ['userId'];
@@ -1040,15 +1058,27 @@ type ContractBase = Omit<
               uniques: readonly [];
               indexes: readonly [
                 {
-                  readonly name: 'transaction_userId_idx_a489d58a';
-                  readonly prefix: 'transaction_userId_idx';
-                  readonly columns: readonly ['userId'];
+                  readonly name: 'transaction_userId_transactionDate_id_idx_7c8c099e';
+                  readonly prefix: 'transaction_userId_transactionDate_id_idx';
+                  readonly columns: readonly ['userId', 'transactionDate', 'id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'transaction_userId_type_transactionDate_idx_a1854b92';
+                  readonly prefix: 'transaction_userId_type_transactionDate_idx';
+                  readonly columns: readonly ['userId', 'type', 'transactionDate'];
                   readonly unique: false;
                 },
                 {
                   readonly name: 'transaction_accountId_idx_cbfb3085';
                   readonly prefix: 'transaction_accountId_idx';
                   readonly columns: readonly ['accountId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'transaction_userId_idx_a489d58a';
+                  readonly prefix: 'transaction_userId_idx';
+                  readonly columns: readonly ['userId'];
                   readonly unique: false;
                 },
                 {

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Performance
+
+- Exchange rates are cached briefly and provider requests now time out; rate
+  synchronization no longer blocks backend startup and runs in parallel.
+- Transaction summaries for the dashboard are aggregated in SQL instead of
+  loading every transaction row into memory.
+- Added composite database indexes for transactions, accounts and categories on
+  both the web and desktop backends, plus a password-reset-token index on web.
+
 ### Fixed
 
 - Transaction updates now verify that all referenced accounts and categories
@@ -19,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a single refresh request without retry loops.
 - Client IP headers are preserved through nginx so API rate limits apply per
   user instead of sharing one bucket across all clients.
+- Redis connection settings for the background queue are read after `.env` is
+  loaded.
+- Archiving and unarchiving categories now updates the whole subtree atomically
+  and rejects parent assignments that would create a cycle; the desktop local
+  service behaves the same way.
 
 ## [0.1.2] - 2026-12-27
 

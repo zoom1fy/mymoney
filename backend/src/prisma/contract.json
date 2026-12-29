@@ -1366,6 +1366,15 @@
                   "name": "account_userId_idx_a489d58a",
                   "prefix": "account_userId_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "userId",
+                    "isDeleted"
+                  ],
+                  "name": "account_userId_isDeleted_idx_aae6e545",
+                  "prefix": "account_userId_isDeleted_idx",
+                  "unique": false
                 }
               ],
               "primaryKey": {
@@ -1574,6 +1583,15 @@
                   "name": "category_userId_idx_a489d58a",
                   "prefix": "category_userId_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "userId",
+                    "isArchived"
+                  ],
+                  "name": "category_userId_isArchived_idx_20eddf35",
+                  "prefix": "category_userId_isArchived_idx",
+                  "unique": false
                 }
               ],
               "primaryKey": {
@@ -1729,6 +1747,15 @@
                 }
               ],
               "indexes": [
+                {
+                  "columns": [
+                    "userId",
+                    "createdAt"
+                  ],
+                  "name": "passwordResetToken_userId_createdAt_idx_f726f04a",
+                  "prefix": "passwordResetToken_userId_createdAt_idx",
+                  "unique": false
+                },
                 {
                   "columns": [
                     "userId"
@@ -1979,6 +2006,26 @@
                   "name": "transaction_userId_idx_a489d58a",
                   "prefix": "transaction_userId_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "userId",
+                    "transactionDate",
+                    "id"
+                  ],
+                  "name": "transaction_userId_transactionDate_id_idx_7c8c099e",
+                  "prefix": "transaction_userId_transactionDate_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId",
+                    "type",
+                    "transactionDate"
+                  ],
+                  "name": "transaction_userId_type_transactionDate_idx_a1854b92",
+                  "prefix": "transaction_userId_type_transactionDate_idx",
+                  "unique": false
                 }
               ],
               "primaryKey": {
@@ -2058,7 +2105,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "177a335280b3c1de394ebcfc468e224fab5ec7be37a4393fab7586e664f72147"
+    "storageHash": "744b95b5a2052d6ebe919cded1e1aa41208b94ec945dd0fb5bf6b8ba2546e468"
   },
   "execution": {
     "executionHash": "ac0f10639b88b0f4012f42216c277b1809c486102bc8e9fda224cfa5f9bcb7f7",

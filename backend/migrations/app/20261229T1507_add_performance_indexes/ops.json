@@ -1,0 +1,197 @@
+[
+  {
+    "id": "index.account.account_userId_isDeleted_idx_aae6e545",
+    "label": "Create index \"account_userId_isDeleted_idx_aae6e545\" on \"account\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "account_userId_isDeleted_idx_aae6e545",
+        "table": "account"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"account_userId_isDeleted_idx_aae6e545\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"account_userId_isDeleted_idx_aae6e545\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"account_userId_isDeleted_idx_aae6e545\"",
+        "sql": "CREATE INDEX \"account_userId_isDeleted_idx_aae6e545\" ON \"public\".\"account\" (\"userId\", \"isDeleted\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"account_userId_isDeleted_idx_aae6e545\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"account_userId_isDeleted_idx_aae6e545\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.category.category_userId_isArchived_idx_20eddf35",
+    "label": "Create index \"category_userId_isArchived_idx_20eddf35\" on \"category\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "category_userId_isArchived_idx_20eddf35",
+        "table": "category"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"category_userId_isArchived_idx_20eddf35\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"category_userId_isArchived_idx_20eddf35\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"category_userId_isArchived_idx_20eddf35\"",
+        "sql": "CREATE INDEX \"category_userId_isArchived_idx_20eddf35\" ON \"public\".\"category\" (\"userId\", \"isArchived\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"category_userId_isArchived_idx_20eddf35\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"category_userId_isArchived_idx_20eddf35\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.passwordResetToken.passwordResetToken_userId_createdAt_idx_f726f04a",
+    "label": "Create index \"passwordResetToken_userId_createdAt_idx_f726f04a\" on \"passwordResetToken\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "passwordResetToken_userId_createdAt_idx_f726f04a",
+        "table": "passwordResetToken"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"passwordResetToken_userId_createdAt_idx_f726f04a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"passwordResetToken_userId_createdAt_idx_f726f04a\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"passwordResetToken_userId_createdAt_idx_f726f04a\"",
+        "sql": "CREATE INDEX \"passwordResetToken_userId_createdAt_idx_f726f04a\" ON \"public\".\"passwordResetToken\" (\"userId\", \"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"passwordResetToken_userId_createdAt_idx_f726f04a\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"passwordResetToken_userId_createdAt_idx_f726f04a\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.transaction.transaction_userId_transactionDate_id_idx_7c8c099e",
+    "label": "Create index \"transaction_userId_transactionDate_id_idx_7c8c099e\" on \"transaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "transaction_userId_transactionDate_id_idx_7c8c099e",
+        "table": "transaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"transaction_userId_transactionDate_id_idx_7c8c099e\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"transaction_userId_transactionDate_id_idx_7c8c099e\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"transaction_userId_transactionDate_id_idx_7c8c099e\"",
+        "sql": "CREATE INDEX \"transaction_userId_transactionDate_id_idx_7c8c099e\" ON \"public\".\"transaction\" (\"userId\", \"transactionDate\", \"id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"transaction_userId_transactionDate_id_idx_7c8c099e\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"transaction_userId_transactionDate_id_idx_7c8c099e\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.transaction.transaction_userId_type_transactionDate_idx_a1854b92",
+    "label": "Create index \"transaction_userId_type_transactionDate_idx_a1854b92\" on \"transaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "transaction_userId_type_transactionDate_idx_a1854b92",
+        "table": "transaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"transaction_userId_type_transactionDate_idx_a1854b92\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"transaction_userId_type_transactionDate_idx_a1854b92\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"transaction_userId_type_transactionDate_idx_a1854b92\"",
+        "sql": "CREATE INDEX \"transaction_userId_type_transactionDate_idx_a1854b92\" ON \"public\".\"transaction\" (\"userId\", \"type\", \"transactionDate\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"transaction_userId_type_transactionDate_idx_a1854b92\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"transaction_userId_type_transactionDate_idx_a1854b92\""
+        ]
+      }
+    ]
+  }
+]

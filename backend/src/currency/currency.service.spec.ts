@@ -39,6 +39,7 @@ describe('CurrencyService', () => {
   afterEach(() => {
     jest.clearAllMocks();
     (mockHttpService.get as jest.Mock).mockReset();
+    jest.useRealTimers();
   });
 
   it('should be defined', () => {
@@ -184,6 +185,52 @@ describe('CurrencyService', () => {
 
       const rate = await service.getExchangeRate('EUR', 'BTC');
       expect(rate).toBeCloseTo(1 / 90000, 10);
+    });
+
+    it('should serve repeated requests from cache within TTL', async () => {
+      jest.useFakeTimers();
+      (mockHttpService.get as jest.Mock).mockReturnValue(of({ data: mockApiResponse }));
+
+      const first = await service.getExchangeRate('USD', 'RUB');
+      const second = await service.getExchangeRate('USD', 'RUB');
+
+      expect(first).toBe(90.5);
+      expect(second).toBe(90.5);
+      expect(mockHttpService.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('should refetch after the cache TTL expires', async () => {
+      jest.useFakeTimers();
+      const now = Date.now();
+      (mockHttpService.get as jest.Mock).mockReturnValue(of({ data: mockApiResponse }));
+
+      await service.getExchangeRate('USD', 'RUB');
+      expect(mockHttpService.get).toHaveBeenCalledTimes(1);
+
+      jest.setSystemTime(now + 5 * 60 * 1000 + 1);
+      await service.getExchangeRate('USD', 'RUB');
+      expect(mockHttpService.get).toHaveBeenCalledTimes(2);
+    });
+
+    it('should not cache failed lookups', async () => {
+      const incompleteApiResponse = {
+        Valute: {
+          USD: { Value: 90.5, Nominal: 1 },
+        },
+      };
+      (mockHttpService.get as jest.Mock).mockReturnValue(of({ data: incompleteApiResponse }));
+      await expect(service.getExchangeRate('RUB', 'GBP')).rejects.toBeInstanceOf(
+        BadRequestException
+      );
+
+      const responseWithGbp = {
+        Valute: {
+          GBP: { Value: 115, Nominal: 1 },
+        },
+      };
+      (mockHttpService.get as jest.Mock).mockReturnValue(of({ data: responseWithGbp }));
+      const rate = await service.getExchangeRate('RUB', 'GBP');
+      expect(rate).toBeCloseTo(1 / 115, 6);
     });
   });
 });

@@ -118,6 +118,35 @@ export const categoryLocalService = {
       if (parent.isArchived) {
         throw new Error('Нельзя перенести категорию под архивную')
       }
+
+      // Moving a category under itself or one of its descendants would create a cycle
+      if (dto.parentId === id) {
+        throw new Error('Нельзя сделать категорию подкатегорией самой себя или своего потомка')
+      }
+
+      const db = await getDb()
+      const categories = await db.select<CategoryRow[]>(
+        'SELECT id, parentId FROM "Category" WHERE userId = $1',
+        [LOCAL_USER_ID]
+      )
+      const parentByCategoryId = new Map<number, number | null>()
+      for (const row of categories) {
+        parentByCategoryId.set(
+          Number(row.id),
+          row.parentId === null || row.parentId === undefined ? null : Number(row.parentId)
+        )
+      }
+
+      let ancestorId = parentByCategoryId.get(dto.parentId) ?? null
+      const visited = new Set<number>()
+      while (ancestorId !== null) {
+        if (ancestorId === id) {
+          throw new Error('Нельзя сделать категорию подкатегорией самой себя или своего потомка')
+        }
+        if (visited.has(ancestorId)) break
+        visited.add(ancestorId)
+        ancestorId = parentByCategoryId.get(ancestorId) ?? null
+      }
     }
 
     const db = await getDb()
@@ -137,15 +166,15 @@ export const categoryLocalService = {
 
     if (sets.length > 0) {
       await db.execute(
-        `UPDATE "Category" SET ${sets.join(', ')} WHERE id = $${params.length + 1}`,
-        [...params, id]
+        `UPDATE "Category" SET ${sets.join(', ')} WHERE id = $${params.length + 1} AND userId = $${params.length + 2}`,
+        [...params, id, LOCAL_USER_ID]
       )
     }
 
     return this.getById(id)
   },
 
-  // Archives the category together with its direct children
+  // Archives the category together with every descendant in one atomic statement
   async delete(id: number): Promise<{ success: boolean }> {
     const existing = await this.getById(id)
 
@@ -154,8 +183,15 @@ export const categoryLocalService = {
     }
 
     const db = await getDb()
-    await db.execute('UPDATE "Category" SET isArchived = 1 WHERE id = $1', [id])
-    await db.execute('UPDATE "Category" SET isArchived = 1 WHERE parentId = $1', [id])
+    await db.execute(
+      `WITH RECURSIVE descendants(id) AS (
+        SELECT id FROM "Category" WHERE id = $1 AND userId = $2
+        UNION
+        SELECT c.id FROM "Category" c JOIN descendants d ON c.parentId = d.id WHERE c.userId = $2
+      )
+      UPDATE "Category" SET isArchived = 1 WHERE id IN (SELECT id FROM descendants)`,
+      [id, LOCAL_USER_ID]
+    )
 
     return { success: true }
   },
@@ -185,8 +221,15 @@ export const categoryLocalService = {
     }
 
     const db = await getDb()
-    await db.execute('UPDATE "Category" SET isArchived = 0 WHERE id = $1', [id])
-    await db.execute('UPDATE "Category" SET isArchived = 0 WHERE parentId = $1', [id])
+    await db.execute(
+      `WITH RECURSIVE descendants(id) AS (
+        SELECT id FROM "Category" WHERE id = $1 AND userId = $2
+        UNION
+        SELECT c.id FROM "Category" c JOIN descendants d ON c.parentId = d.id WHERE c.userId = $2
+      )
+      UPDATE "Category" SET isArchived = 0 WHERE id IN (SELECT id FROM descendants)`,
+      [id, LOCAL_USER_ID]
+    )
 
     return this.getById(id)
   }

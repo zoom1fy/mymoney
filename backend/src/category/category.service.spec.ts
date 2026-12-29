@@ -238,10 +238,66 @@ describe('CategoryService', () => {
       const res = await service.update(userId, categoryId, { name: 'Old', parentId: 2 });
       expect(res).toBeDefined();
     });
+
+    it('throws BadRequestException when setting parentId to itself', async () => {
+      const current = { id: categoryId, name: 'Old', userId, isArchived: false, parentId: 2 };
+      dbMock.orm.Category.first
+        .mockResolvedValueOnce(current) // findOne
+        .mockResolvedValueOnce(current); // new parent lookup
+
+      const promise = service.update(userId, categoryId, { parentId: categoryId });
+      await expect(promise).rejects.toBeInstanceOf(BadRequestException);
+      await expect(promise).rejects.toThrow(
+        'Нельзя сделать категорию подкатегорией самой себя или своего потомка'
+      );
+      expect(dbMock.orm.Category.update).not.toHaveBeenCalled();
+    });
+
+    it('throws BadRequestException when setting parentId to a descendant', async () => {
+      const current = { id: categoryId, name: 'Old', userId, isArchived: false, parentId: null };
+      const descendant = { id: 3, name: 'Grandchild', userId, isArchived: false, parentId: 2 };
+      const categories = [
+        current,
+        { id: 2, name: 'Child', userId, isArchived: false, parentId: categoryId },
+        descendant,
+      ];
+      dbMock.orm.Category.first
+        .mockResolvedValueOnce(current) // findOne
+        .mockResolvedValueOnce(descendant); // new parent lookup
+      dbMock.orm.Category.all.mockResolvedValueOnce(categories);
+
+      const promise = service.update(userId, categoryId, { parentId: 3 });
+      await expect(promise).rejects.toBeInstanceOf(BadRequestException);
+      await expect(promise).rejects.toThrow(
+        'Нельзя сделать категорию подкатегорией самой себя или своего потомка'
+      );
+      expect(dbMock.orm.Category.update).not.toHaveBeenCalled();
+    });
+
+    it('allows a valid non-cyclic parent change', async () => {
+      const current = { id: categoryId, name: 'Old', userId, isArchived: false, parentId: null };
+      const newParent = { id: 2, name: 'Parent', userId, isArchived: false, parentId: 5 };
+      const categories = [
+        current,
+        newParent,
+        { id: 5, name: 'Root', userId, isArchived: false, parentId: null },
+      ];
+      dbMock.orm.Category.first
+        .mockResolvedValueOnce(current) // findOne
+        .mockResolvedValueOnce(newParent); // new parent lookup
+      dbMock.orm.Category.all.mockResolvedValueOnce(categories);
+      dbMock.orm.Category.update.mockResolvedValueOnce({ ...current, parentId: 2 });
+
+      const res = await service.update(userId, categoryId, { parentId: 2 });
+
+      expect(dbMock.orm.Category.where).toHaveBeenCalledWith({ id: categoryId, userId });
+      expect(dbMock.orm.Category.update).toHaveBeenCalledWith({ parentId: 2 });
+      expect(res).toEqual({ ...current, parentId: 2 });
+    });
   });
 
   describe('remove()', () => {
-    it('archives category and all its children', async () => {
+    it('archives category, child and grandchild recursively inside a transaction', async () => {
       const current = {
         id: categoryId,
         name: 'ToRemove',
@@ -249,11 +305,27 @@ describe('CategoryService', () => {
         isArchived: false,
         parentId: null,
       };
+      const categories = [
+        current,
+        { id: 2, parentId: categoryId, userId, isArchived: false },
+        { id: 3, parentId: 2, userId, isArchived: false },
+        { id: 4, parentId: null, userId, isArchived: false },
+      ];
       dbMock.orm.Category.first.mockResolvedValueOnce(current);
+      dbMock.orm.Category.all.mockResolvedValueOnce(categories);
       dbMock.orm.Category.update.mockResolvedValue({ isArchived: true });
+
       const res = await service.remove(userId, categoryId);
+
+      expect(dbMock.db.transaction).toHaveBeenCalledTimes(1);
+      expect(dbMock.orm.Category.all).toHaveBeenCalledTimes(1);
+      expect(dbMock.orm.Category.where).toHaveBeenCalledWith({ userId });
+      expect(dbMock.orm.Category.update).toHaveBeenCalledTimes(3);
+      for (const id of [categoryId, 2, 3]) {
+        expect(dbMock.orm.Category.where).toHaveBeenCalledWith({ id, userId });
+      }
+      expect(dbMock.orm.Category.where).not.toHaveBeenCalledWith({ id: 4, userId });
       expect(dbMock.orm.Category.update).toHaveBeenCalledWith({ isArchived: true });
-      expect(dbMock.orm.Category.update).toHaveBeenCalledTimes(2);
       expect(res).toEqual({ success: true });
     });
 
@@ -269,6 +341,8 @@ describe('CategoryService', () => {
       const res = await service.remove(userId, categoryId);
       expect(res).toEqual(current);
       expect(dbMock.orm.Category.update).not.toHaveBeenCalled();
+      expect(dbMock.db.transaction).not.toHaveBeenCalled();
+      expect(dbMock.orm.Category.all).not.toHaveBeenCalled();
     });
   });
 
@@ -286,18 +360,30 @@ describe('CategoryService', () => {
   });
 
   describe('unarchive()', () => {
-    it('unarchives category and all its children', async () => {
-      const current = { id: categoryId, name: 'Cat', userId, isArchived: true, parentId: 2 };
-      const parent = { id: current.parentId, isArchived: false };
+    it('unarchives category, child and grandchild recursively inside a transaction', async () => {
+      const current = { id: categoryId, name: 'Cat', userId, isArchived: true, parentId: null };
       const unarchived = { ...current, isArchived: false };
+      const categories = [
+        current,
+        { id: 2, parentId: categoryId, userId, isArchived: true },
+        { id: 3, parentId: 2, userId, isArchived: true },
+      ];
       dbMock.orm.Category.first
-        .mockResolvedValueOnce(current) // by id
-        .mockResolvedValueOnce(parent) // parent readiness
+        .mockResolvedValueOnce(current) // findOne
         .mockResolvedValueOnce(unarchived); // final findOne return
-      dbMock.orm.Category.update.mockResolvedValueOnce(unarchived);
+      dbMock.orm.Category.all.mockResolvedValueOnce(categories);
+      dbMock.orm.Category.update.mockResolvedValue(unarchived);
+
       const res = await service.unarchive(userId, categoryId);
+
+      expect(dbMock.db.transaction).toHaveBeenCalledTimes(1);
+      expect(dbMock.orm.Category.all).toHaveBeenCalledTimes(1);
+      expect(dbMock.orm.Category.where).toHaveBeenCalledWith({ userId });
+      expect(dbMock.orm.Category.update).toHaveBeenCalledTimes(3);
+      for (const id of [categoryId, 2, 3]) {
+        expect(dbMock.orm.Category.where).toHaveBeenCalledWith({ id, userId });
+      }
       expect(dbMock.orm.Category.update).toHaveBeenCalledWith({ isArchived: false });
-      expect(dbMock.orm.Category.update).toHaveBeenCalledTimes(2);
       expect(res).toEqual(unarchived);
     });
 
@@ -308,6 +394,8 @@ describe('CategoryService', () => {
       await expect(service.unarchive(userId, categoryId)).rejects.toBeInstanceOf(
         BadRequestException
       );
+      expect(dbMock.db.transaction).not.toHaveBeenCalled();
+      expect(dbMock.orm.Category.update).not.toHaveBeenCalled();
     });
 
     it('returns category as-is if not archived', async () => {
@@ -315,6 +403,8 @@ describe('CategoryService', () => {
       dbMock.orm.Category.first.mockResolvedValueOnce(current);
       const res = await service.unarchive(userId, categoryId);
       expect(res).toEqual(current);
+      expect(dbMock.db.transaction).not.toHaveBeenCalled();
+      expect(dbMock.orm.Category.update).not.toHaveBeenCalled();
     });
 
     it('throws BadRequestException if parent not found for child category', async () => {
@@ -323,6 +413,7 @@ describe('CategoryService', () => {
       await expect(service.unarchive(userId, categoryId)).rejects.toBeInstanceOf(
         BadRequestException
       );
+      expect(dbMock.db.transaction).not.toHaveBeenCalled();
     });
   });
 });
