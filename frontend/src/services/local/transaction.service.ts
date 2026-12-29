@@ -77,6 +77,9 @@ export const transactionLocalService = {
   async create(data: ICreateTransaction): Promise<ITransaction> {
     const account = await getOwnedAccount(data.accountId)
     if (!account) throw new Error('Аккаунт не найден')
+    if (account.isDeleted === 1) {
+      throw new Error('Нельзя создать транзакцию: счёт удалён')
+    }
 
     if (data.type !== TransactionType.TRANSFER) {
       if (data.categoryId === undefined) {
@@ -99,6 +102,9 @@ export const transactionLocalService = {
 
       const target = await getOwnedAccount(data.targetAccountId)
       if (!target) throw new Error('Целевой аккаунт не найден')
+      if (target.isDeleted === 1) {
+        throw new Error('Нельзя создать транзакцию: счёт удалён')
+      }
     }
 
     const db = await getDb()
@@ -265,27 +271,48 @@ export const transactionLocalService = {
     const newAccountId = data.accountId !== undefined ? data.accountId : tx.accountId
     const newTargetAccountId =
       data.targetAccountId !== undefined ? data.targetAccountId : tx.targetAccountId ?? null
-
-    for (const accountId of [newAccountId, newTargetAccountId]) {
-      if (accountId === null || accountId === undefined) continue
-
-      const account = await getOwnedAccount(accountId)
-      if (account && account.isDeleted === 1) {
-        throw new Error('Нельзя обновить транзакцию: счёт удалён')
-      }
-    }
-
     const newAmount = data.amount !== undefined ? Number(data.amount) : Number(tx.amount)
     const newType = data.type ?? tx.type
     // `undefined` means "leave unchanged"; `null` explicitly clears the link
     const newCategoryId = data.categoryId !== undefined ? data.categoryId : tx.categoryId ?? null
+
+    if (!newAmount || newAmount <= 0 || !Number.isFinite(newAmount)) {
+      throw new Error('Сумма должна быть положительным числом')
+    }
+
+    const account = await getOwnedAccount(newAccountId)
+    if (!account) throw new Error('Аккаунт не найден')
+    if (account.isDeleted === 1) {
+      throw new Error('Нельзя обновить транзакцию: счёт удалён')
+    }
+
+    if (newType === TransactionType.TRANSFER) {
+      if (!newTargetAccountId) {
+        throw new Error('Для перевода нужен целевой аккаунт')
+      }
+
+      const target = await getOwnedAccount(newTargetAccountId)
+      if (!target) throw new Error('Целевой аккаунт не найден')
+      if (target.isDeleted === 1) {
+        throw new Error('Нельзя обновить транзакцию: счёт удалён')
+      }
+    }
+
+    if (newType !== TransactionType.TRANSFER && (newCategoryId === null || newCategoryId === undefined)) {
+      throw new Error('categoryId обязателен для данного типа транзакции')
+    }
+
+    if (newCategoryId !== null && newCategoryId !== undefined) {
+      const category = await getOwnedCategory(newCategoryId)
+      if (!category) throw new Error('Категория не найдена')
+    }
 
     const db = await getDb()
     await db.execute(
       `UPDATE "Transaction" SET
          accountId = $1, targetAccountId = $2, categoryId = $3, amount = $4,
          currencyCode = $5, description = $6, type = $7, transactionDate = $8
-       WHERE id = $9`,
+       WHERE id = $9 AND userId = $10`,
       [
         newAccountId,
         newTargetAccountId,
@@ -295,7 +322,8 @@ export const transactionLocalService = {
         data.description !== undefined ? data.description ?? null : tx.description ?? null,
         newType,
         data.transactionDate ? new Date(data.transactionDate).toISOString() : tx.transactionDate,
-        id
+        id,
+        LOCAL_USER_ID
       ]
     )
 
@@ -307,6 +335,6 @@ export const transactionLocalService = {
     if (!tx) throw new Error('Транзакция не найдена')
 
     const db = await getDb()
-    await db.execute('DELETE FROM "Transaction" WHERE id = $1', [id])
+    await db.execute('DELETE FROM "Transaction" WHERE id = $1 AND userId = $2', [id, LOCAL_USER_ID])
   }
 }
