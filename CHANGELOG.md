@@ -16,6 +16,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added composite database indexes for transactions, accounts and categories on
   both the web and desktop backends, plus a password-reset-token index on web.
 
+### Changed
+
+- Frontend state updated: optimistic transaction mutations handle transfers and
+  updates correctly, category queries share one cache, the dashboard context is
+  memoized, and large auth/modal components are split into focused hooks and
+  subcomponents.
+- Nginx now compresses text responses; production Docker builds use Next.js
+  standalone output and Bun-based backend builds with Node runtime.
+- Backend reference-data seeding is memoized and parallel, shutdown hooks clean
+  up resources, and transaction ownership filters use the direct user column.
+
 ### Fixed
 
 - Transaction updates now verify that all referenced accounts and categories
@@ -33,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Archiving and unarchiving categories now updates the whole subtree atomically
   and rejects parent assignments that would create a cycle; the desktop local
   service behaves the same way.
+- Desktop transaction updates now enforce the same validation as the web
+  backend (positive amount, category/account ownership, transfer target, and
+  user-scoped writes).
 
 ## [0.1.2] - 2026-12-27
 

@@ -1,63 +1,25 @@
 'use client'
 
-import { format } from 'date-fns'
-import { ru } from 'date-fns/locale'
-import type { DayPickerLocale } from 'react-day-picker/locale'
-import {
-  Banknote,
-  Calendar as CalendarIcon,
-  FileText,
-  Loader2,
-  Wallet
-} from 'lucide-react'
-import { ReactNode, useEffect, useMemo, useState } from 'react'
-import { Controller, useForm } from 'react-hook-form'
-import { NumericFormat } from 'react-number-format'
+import { Loader2, Wallet } from 'lucide-react'
+import { ReactNode } from 'react'
 
 import { AccentButton } from '@/components/ui/buttons/accent-button'
 import { GlassCard } from '@/components/ui/cards/glass-card'
 import { ModalHeader } from '@/components/ui/modal/modal-header'
-import { Button } from '@/components/ui/shadui/button'
-import { Calendar } from '@/components/ui/shadui/calendar'
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTrigger
 } from '@/components/ui/shadui/dialog'
-import { Input } from '@/components/ui/shadui/input'
-import { Label } from '@/components/ui/shadui/label'
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger
-} from '@/components/ui/shadui/popover'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/shadui/select'
 
-import { IAccount } from '@/types/account.type'
 import { ICategory } from '@/types/category.type'
-import { ITransaction, TransactionType } from '@/types/transaction.type'
-
-import { useAccountById, useAccounts } from '@/hooks/use-accounts'
-import { useTransactionMutations } from '@/hooks/use-transactions'
-
-import { cn } from '@/lib/cn'
+import { ITransaction } from '@/types/transaction.type'
 
 import { ConfirmAlert } from '../../ui/dialogs/confirm-alert'
+import { TransactionModalForm } from './transaction-modal-form'
 import { TransactionPreview } from './transaction-preview'
-
-interface ITransactionForm {
-  amount: number | ''
-  description: string
-  accountId: string
-  date: Date
-}
+import { useTransactionModal } from './use-transaction-modal'
 
 interface Props {
   mode?: 'create' | 'edit'
@@ -69,19 +31,6 @@ interface Props {
   onOpenChange?: (isOpen: boolean) => void
 }
 
-const fieldClasses =
-  '!h-14 w-full text-lg px-6 rounded-xl bg-background border-2'
-const fieldClassesDisabled =
-  '!h-14 w-full text-lg px-6 rounded-xl bg-muted border-2 opacity-70 cursor-not-allowed'
-const containerClasses = 'w-full min-w-0 space-y-2'
-
-function normalizeDate(date: Date) {
-  const d = new Date(date)
-  d.setHours(0, 0, 0, 0)
-  return d
-}
-
-// Form is disabled when editing a transaction on a deleted account (no edits allowed)
 export function TransactionModal({
   mode = 'create',
   transaction,
@@ -91,140 +40,35 @@ export function TransactionModal({
   isOpen,
   onOpenChange
 }: Props) {
-  const isEdit = mode === 'edit'
-  const { accounts, isLoading: accountsLoading } = useAccounts()
   const {
-    createTransaction,
-    updateTransaction,
-    deleteTransaction,
-    isCreating,
-    isUpdating,
-    isDeleting
-  } = useTransactionMutations()
-
-  const [isConfirmOpen, setIsConfirmOpen] = useState(false)
-  const [isCloseConfirmOpen, setIsCloseConfirmOpen] = useState(false)
-
-  const transactionType = isExpense
-    ? TransactionType.EXPENSE
-    : TransactionType.INCOME
-
-  const {
+    isEdit,
+    isDeleting,
+    isConfirmOpen,
+    setIsConfirmOpen,
+    isCloseConfirmOpen,
+    setIsCloseConfirmOpen,
+    handleDelete,
+    accounts,
     register,
-    handleSubmit,
-    watch,
     setValue,
-    reset,
     control,
-    formState: { errors, isValid, isDirty }
-  } = useForm<ITransactionForm>({
-    mode: 'onChange',
-    defaultValues: {
-      amount: '',
-      description: '',
-      accountId: '',
-      date: normalizeDate(new Date())
-    }
+    watch,
+    errors,
+    isValid,
+    attemptClose,
+    confirmClose,
+    isLoading,
+    selectedAccount,
+    isFormDisabled,
+    submitForm
+  } = useTransactionModal({
+    mode,
+    transaction,
+    category,
+    isExpense,
+    isOpen,
+    onOpenChange
   })
-
-  // Reset form when dialog opens (edit → prefill, create → defaults)
-  useEffect(() => {
-    if (!isOpen) return
-
-    if (isEdit && transaction) {
-      reset({
-        amount: transaction.amount,
-        description: transaction.description || '',
-        accountId: String(transaction.accountId),
-        date: normalizeDate(new Date(transaction.transactionDate))
-      })
-    } else {
-      reset({
-        amount: '',
-        description: '',
-        accountId: '',
-        date: normalizeDate(new Date())
-      })
-    }
-  }, [isOpen, isEdit, transaction, reset])
-
-  const accountId = watch('accountId')
-
-  // Deleted accounts are absent from the list, so fetch the full record to keep the preview working
-  const { data: remoteAccount } = useAccountById(
-    accountId && !accounts.find(a => a.id === Number(accountId))
-      ? Number(accountId)
-      : undefined
-  )
-
-  const selectedAccount = useMemo<IAccount | undefined>(() => {
-    if (accountsLoading) return undefined
-    if (!accountId) return undefined
-
-    const local = accounts.find(a => a.id === Number(accountId))
-    return local || remoteAccount || undefined
-  }, [accounts, accountsLoading, accountId, remoteAccount])
-
-  const isFormDisabled = isEdit && selectedAccount?.isDeleted === true
-
-  const onSubmit = async (data: ITransactionForm) => {
-    if (isFormDisabled) return
-
-    const payload = {
-      accountId: Number(data.accountId),
-      categoryId: category.id,
-      amount: Number(data.amount),
-      description: data.description.trim() || undefined,
-      type: transactionType,
-      currencyCode: selectedAccount?.currencyCode || 'RUB',
-      // Send the date as UTC midnight so the selected day survives timezone shifts
-      transactionDate: new Date(
-        Date.UTC(
-          data.date.getFullYear(),
-          data.date.getMonth(),
-          data.date.getDate()
-        )
-      ).toISOString()
-    }
-
-    try {
-      if (isEdit && transaction) {
-        await updateTransaction({
-          id: transaction.id,
-          data: payload,
-          previous: transaction
-        })
-      } else {
-        await createTransaction(payload)
-      }
-
-      onOpenChange?.(false)
-      reset()
-    } catch {}
-  }
-
-  const handleDelete = async () => {
-    if (!transaction) return
-
-    await deleteTransaction(transaction.id)
-    setIsConfirmOpen(false)
-    onOpenChange?.(false)
-  }
-
-  const attemptClose = () => {
-    if (isDirty) {
-      setIsCloseConfirmOpen(true)
-      return
-    }
-    onOpenChange?.(false)
-  }
-
-  const confirmClose = () => {
-    setIsCloseConfirmOpen(false)
-    onOpenChange?.(false)
-  }
-
-  const isLoading = isCreating || isUpdating || isDeleting
 
   return (
     <Dialog
@@ -262,179 +106,16 @@ export function TransactionModal({
           </DialogHeader>
 
           <div className="flex flex-col md:grid md:grid-cols-2 gap-8">
-            <div className="flex flex-col md:contents">
-              <form
-                className="space-y-4"
-                id="transaction-form"
-                onSubmit={handleSubmit(onSubmit)}
-              >
-              {isFormDisabled && (
-                <div className="mb-4 p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm">
-                  <p className="text-center font-medium">
-                    ⚠️ Этот счёт был удалён. Редактирование недоступно.
-                  </p>
-                </div>
-              )}
-              <div className={containerClasses}>
-                <Label className="text-base font-medium ml-1 flex items-center gap-2">
-                  <Banknote className="size-4 opacity-70" /> Сумма
-                </Label>
-                <Controller
-                  control={control}
-                  name="amount"
-                  render={({ field }) => (
-                    <NumericFormat
-                      allowNegative={false}
-                      className={cn(
-                        isFormDisabled
-                          ? fieldClassesDisabled
-                          : fieldClasses,
-                        'text-xl font-bold border-2 focus-visible:ring-offset-0',
-                        errors.amount &&
-                          !isFormDisabled &&
-                          'border-destructive'
-                      )}
-                      customInput={Input}
-                      decimalScale={2}
-                      decimalSeparator=","
-                      disabled={isFormDisabled}
-                      isAllowed={values => {
-                        const digits = values.value.replace(/\D/g, '')
-                        return digits.length <= 10
-                      }}
-                      placeholder="0,00"
-                      thousandSeparator=" "
-                      value={field.value}
-                      onValueChange={values =>
-                        !isFormDisabled &&
-                        field.onChange(values.floatValue ?? '')
-                      }
-                    />
-                  )}
-                  rules={{ required: 'Введите сумму' }}
-                />
-              </div>
-
-              <div className={containerClasses}>
-                <Label className="text-base font-medium ml-1 flex items-center gap-2">
-                  <Wallet className="size-4 opacity-70" /> Счёт
-                </Label>
-                <Controller
-                  control={control}
-                  name="accountId"
-                  render={({ field }) => (
-                    <Select
-                      disabled={isFormDisabled}
-                      value={field.value}
-                      onValueChange={value => {
-                        if (isFormDisabled) return
-                        const acc = accounts.find(a => a.id === Number(value))
-                        if (acc?.isDeleted) return
-                        field.onChange(value)
-                      }}
-                    >
-                      <SelectTrigger
-                        className={cn(
-                          isFormDisabled
-                            ? fieldClassesDisabled
-                            : fieldClasses,
-                          'cursor-pointer'
-                        )}
-                      >
-                        <SelectValue placeholder="Выберите счёт" />
-                      </SelectTrigger>
-
-                      <SelectContent className="rounded-xl bg-background">
-                        {accounts
-                          .filter(acc => !acc.isDeleted)
-                          .map(acc => (
-                            <SelectItem
-                              className="text-base py-2.5 cursor-pointer"
-                              key={acc.id}
-                              value={String(acc.id)}
-                            >
-                              <div className="flex items-center justify-between w-full gap-3">
-                                <span>{acc.name}</span>
-                                <span className="text-muted-foreground font-medium text-sm">
-                                  {acc.currentBalance.toLocaleString('ru-RU')}{' '}
-                                  {acc.currencyCode}
-                                </span>
-                              </div>
-                            </SelectItem>
-                          ))}
-
-                        {accounts.filter(acc => !acc.isDeleted).length ===
-                          0 && (
-                          <div className="text-center py-4 text-muted-foreground text-sm">
-                            Нет доступных счетов
-                          </div>
-                        )}
-                      </SelectContent>
-                    </Select>
-                  )}
-                  rules={{ required: 'Выберите счёт' }}
-                />
-              </div>
-
-              <div className={containerClasses}>
-                <Label className="text-base font-medium ml-1 flex items-center gap-2">
-                  <CalendarIcon className="size-4 opacity-70" /> Дата
-                </Label>
-                <Popover>
-                  <PopoverTrigger asChild disabled={isFormDisabled}>
-                    <Button
-                      className={cn(
-                        isFormDisabled
-                          ? fieldClassesDisabled
-                          : fieldClasses,
-                        'justify-start font-normal text-left cursor-pointer'
-                      )}
-                      disabled={isFormDisabled}
-                      variant="outline"
-                    >
-                      <span className="truncate">
-                        {format(watch('date'), 'd MMMM yyyy', { locale: ru })}
-                      </span>
-                    </Button>
-                  </PopoverTrigger>
-                  {!isFormDisabled && (
-                    <PopoverContent
-                      align="start"
-                      className="w-auto p-0 border border-border bg-card shadow-2xl rounded-2xl"
-                    >
-                      <Calendar
-                        className="p-3"
-                        locale={ru as unknown as DayPickerLocale}
-                        mode="single"
-                        selected={watch('date')}
-                        onSelect={d =>
-                          d &&
-                          setValue('date', normalizeDate(d), {
-                            shouldValidate: true
-                          })
-                        }
-                      />
-                    </PopoverContent>
-                  )}
-                </Popover>
-              </div>
-
-              <div className={containerClasses}>
-                <Label className="text-base font-medium ml-1 flex items-center gap-2">
-                  <FileText className="size-4 opacity-70" /> Заметка
-                </Label>
-                <Input
-                  className={cn(
-                    isFormDisabled ? fieldClassesDisabled : fieldClasses
-                  )}
-                  disabled={isFormDisabled}
-                  placeholder="На что потратили?"
-                  {...register('description')}
-                />
-              </div>
-
-            </form>
-            </div>
+            <TransactionModalForm
+              accounts={accounts}
+              control={control}
+              errors={errors}
+              isFormDisabled={isFormDisabled}
+              register={register}
+              setValue={setValue}
+              watch={watch}
+              onSubmit={submitForm}
+            />
 
             <div>
               <TransactionPreview
@@ -497,7 +178,7 @@ export function TransactionModal({
               onConfirm={confirmClose}
               onOpenChange={setIsCloseConfirmOpen}
             />
-        </div>
+          </div>
         </GlassCard>
       </DialogContent>
     </Dialog>
