@@ -18,7 +18,6 @@ const accountRow = { id: accountId, currentBalance: '1000', userId };
 
 const mockExchangeRateService = {
   getRatesToBaseCurrency: jest.fn(),
-  convertToBaseCurrency: jest.fn(),
 };
 
 describe('TransactionService', () => {
@@ -40,8 +39,6 @@ describe('TransactionService', () => {
     service = module.get<TransactionService>(TransactionService);
     mockExchangeRateService.getRatesToBaseCurrency.mockReset();
     mockExchangeRateService.getRatesToBaseCurrency.mockResolvedValue(new Map([['RUB', 1]]));
-    mockExchangeRateService.convertToBaseCurrency.mockReset();
-    mockExchangeRateService.convertToBaseCurrency.mockResolvedValue(100);
   });
 
   describe('create()', () => {
@@ -543,7 +540,7 @@ describe('TransactionService', () => {
 
   describe('findOne()', () => {
     it('should return transaction by id', async () => {
-      const transaction = { id: 5, type: TransactionType.INCOME, account: { userId } };
+      const transaction = { id: 5, userId, type: TransactionType.INCOME, account: { userId } };
       dbMock.orm.Transaction.first.mockResolvedValueOnce(transaction);
       const result = await service.findOne(userId, 5);
       expect(result).toEqual(transaction);
@@ -569,6 +566,10 @@ describe('TransactionService', () => {
       expect(dbMock.db.transaction).toHaveBeenCalled();
       expect(dbMock.orm.Account.update).toHaveBeenCalledWith({ currentBalance: '950' }); // 1000 - 50
       expect(dbMock.orm.Transaction.delete).toHaveBeenCalled();
+      // Both the lookup and the in-transaction delete are scoped to the owner.
+      expect(dbMock.orm.Transaction.where).toHaveBeenCalledTimes(2);
+      expect(dbMock.orm.Transaction.where).toHaveBeenNthCalledWith(1, { id: 10, userId });
+      expect(dbMock.orm.Transaction.where).toHaveBeenNthCalledWith(2, { id: 10, userId });
     });
 
     it('should delete EXPENSE transaction and increment account balance', async () => {
@@ -629,6 +630,10 @@ describe('TransactionService', () => {
       const result = await service.update(userId, 20, dto as UpdateTransactionDto);
       expect(result).toBeUndefined();
       expect(dbMock.db.transaction).toHaveBeenCalled();
+      expect(dbMock.orm.Transaction.where).toHaveBeenCalledTimes(2);
+      expect(dbMock.orm.Transaction.where).toHaveBeenNthCalledWith(1, { id: 20, userId });
+      expect(dbMock.orm.Transaction.where).toHaveBeenNthCalledWith(2, { id: 20, userId });
+      expect(dbMock.orm.Transaction.update).toHaveBeenCalled();
       // reverse INCOME 100 → -100; then EXPENSE 150 → account 1000 - 100 - 150
       expect(dbMock.orm.Account.update).toHaveBeenCalledWith({ currentBalance: '750' });
     });

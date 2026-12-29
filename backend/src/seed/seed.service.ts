@@ -40,35 +40,50 @@ const ACCOUNT_TYPES = [
 
 @Injectable()
 export class SeedService {
+  private referenceDataPromise: Promise<void> | null = null;
+
   constructor(private prisma: PrismaService) {}
 
   // Global reference data (currencies, account categories/types) is shared across
-  // all users, so it is upserted idempotently before per-user data is created.
-  private async ensureReferenceData() {
-    for (const code of Object.values(CurrencyCode) as CurrencyCode[]) {
+  // all users. Memoize the sync so concurrent and later registrations reuse it,
+  // and clear it on failure so a later registration can retry.
+  private ensureReferenceData(): Promise<void> {
+    if (!this.referenceDataPromise) {
+      this.referenceDataPromise = this.syncReferenceData().catch((error: unknown) => {
+        this.referenceDataPromise = null;
+        throw error;
+      });
+    }
+    return this.referenceDataPromise;
+  }
+
+  private async syncReferenceData(): Promise<void> {
+    const currencyUpserts = (Object.values(CurrencyCode) as CurrencyCode[]).map((code) => {
       const meta = CURRENCY_META[code];
-      await this.prisma.db.orm.public.Currency.upsert({
+      return this.prisma.db.orm.public.Currency.upsert({
         conflictOn: { code },
         update: { name: meta.name, symbol: meta.symbol, type: currencyTypeMap[code] },
         create: { code, name: meta.name, symbol: meta.symbol, type: currencyTypeMap[code] },
       });
-    }
+    });
 
-    for (const category of ACCOUNT_CATEGORIES) {
-      await this.prisma.db.orm.public.AccountCategory.upsert({
+    const categoryUpserts = ACCOUNT_CATEGORIES.map((category) =>
+      this.prisma.db.orm.public.AccountCategory.upsert({
         conflictOn: { id: category.id },
         update: { name: category.name },
         create: category,
-      });
-    }
+      })
+    );
 
-    for (const type of ACCOUNT_TYPES) {
-      await this.prisma.db.orm.public.AccountType.upsert({
+    const typeUpserts = ACCOUNT_TYPES.map((type) =>
+      this.prisma.db.orm.public.AccountType.upsert({
         conflictOn: { id: type.id },
         update: { name: type.name },
         create: type,
-      });
-    }
+      })
+    );
+
+    await Promise.all([...currencyUpserts, ...categoryUpserts, ...typeUpserts]);
   }
 
   async seedNewUser(userId: string) {

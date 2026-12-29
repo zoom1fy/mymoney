@@ -16,6 +16,9 @@ async function bootstrap() {
   // Trust the first proxy hop (nginx) so req.ip reflects the client address.
   app.set('trust proxy', 1);
 
+  // Run OnModuleDestroy hooks (Prisma disconnect, rate-sync interval) on SIGTERM/SIGINT.
+  app.enableShutdownHooks();
+
   // Parse cookies from incoming requests for refresh token handling
   app.use(cookieParser());
 

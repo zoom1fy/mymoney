@@ -71,6 +71,41 @@ describe('SeedService', () => {
       );
     });
 
+    it('should not repeat reference data upserts for subsequent users', async () => {
+      await service.seedNewUser(userId);
+
+      dbMock.orm.Category.create
+        .mockResolvedValueOnce({ id: 11, name: 'Зарплата' })
+        .mockResolvedValueOnce({ id: 12, name: 'Фриланс' })
+        .mockResolvedValueOnce({ id: 13, name: 'Продукты' })
+        .mockResolvedValueOnce({ id: 14, name: 'Транспорт' });
+      dbMock.orm.Account.create
+        .mockResolvedValueOnce({ id: 11, name: 'Наличные' })
+        .mockResolvedValueOnce({ id: 12, name: 'Копилка' });
+
+      await service.seedNewUser('user-uuid-2');
+
+      expect(dbMock.orm.Currency.upsert).toHaveBeenCalledTimes(16);
+      expect(dbMock.orm.AccountCategory.upsert).toHaveBeenCalledTimes(4);
+      expect(dbMock.orm.AccountType.upsert).toHaveBeenCalledTimes(6);
+      expect(dbMock.orm.Category.create).toHaveBeenCalledTimes(8);
+      expect(dbMock.orm.Account.create).toHaveBeenCalledTimes(4);
+      expect(dbMock.orm.Transaction.create).toHaveBeenCalledTimes(6);
+    });
+
+    it('should retry reference data sync after a failure', async () => {
+      dbMock.orm.Currency.upsert.mockRejectedValueOnce(new Error('DB unavailable'));
+
+      await expect(service.seedNewUser(userId)).rejects.toThrow('DB unavailable');
+
+      await service.seedNewUser(userId);
+
+      expect(dbMock.orm.Currency.upsert).toHaveBeenCalledTimes(32);
+      expect(dbMock.orm.AccountCategory.upsert).toHaveBeenCalledTimes(8);
+      expect(dbMock.orm.AccountType.upsert).toHaveBeenCalledTimes(12);
+      expect(dbMock.orm.Category.create).toHaveBeenCalledTimes(4);
+    });
+
     it('should create transactions referencing correct account and category', async () => {
       await service.seedNewUser(userId);
 

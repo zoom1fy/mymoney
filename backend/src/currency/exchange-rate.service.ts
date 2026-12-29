@@ -48,24 +48,6 @@ export class ExchangeRateService implements OnApplicationBootstrap, OnModuleDest
     );
   }
 
-  /** Convert an amount from any currency into the base currency using the latest stored rate. */
-  async convertToBaseCurrency(amount: number, from: string): Promise<number> {
-    // Currency codes arrive from the database as plain strings
-    if (from === String(BASE_CURRENCY)) return amount;
-    let rate: number | null = null;
-    const row = await this.prisma.db.orm.public.ExchangeRate.where({
-      from,
-      to: BASE_CURRENCY,
-    }).first();
-    if (row) {
-      rate = Number(row.rate);
-    } else {
-      rate = await this.fetchAndStoreRate(from);
-    }
-    if (rate === null) return amount;
-    return amount * rate;
-  }
-
   /** Bulk-fetch rates towards the base currency — try DB first, live-fetch any missing currencies. */
   async getRatesToBaseCurrency(currencies: string[]): Promise<Map<string, number>> {
     const base = String(BASE_CURRENCY);
