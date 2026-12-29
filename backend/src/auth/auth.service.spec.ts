@@ -58,6 +58,7 @@ describe('AuthService', () => {
     const mockJwtService = {
       sign: jest.fn(),
       verifyAsync: jest.fn(),
+      decode: jest.fn(),
     } as unknown as JwtService;
 
     const mockUserService: Partial<UserService> = {
@@ -262,6 +263,7 @@ describe('AuthService', () => {
   describe('addRefreshTokenToResponse()', () => {
     const ORIGINAL_DATE = Date;
     const MOCK_DATE = new Date('2026-05-01T12:00:00Z');
+    const REFRESH_TOKEN_EXP = Math.floor(new Date('2026-05-08T12:00:00Z').getTime() / 1000);
     beforeEach(() => {
       (global as any).Date = class extends ORIGINAL_DATE {
         constructor(...args: any[]) {
@@ -280,12 +282,35 @@ describe('AuthService', () => {
       global.Date = ORIGINAL_DATE;
     });
 
-    it('should set cookie with correct name, value, and options', () => {
+    it('should set cookie expiry from the refresh token exp claim', () => {
+      (jwtService.decode as jest.Mock).mockReturnValueOnce({
+        id: TEST_USER_ID,
+        exp: REFRESH_TOKEN_EXP,
+      });
+
       service.addRefreshTokenToResponse(mockResponse, 'REFRESH_TOKEN');
+
+      expect(jwtService.decode).toHaveBeenCalledWith('REFRESH_TOKEN');
       expect(mockResponse.cookie).toHaveBeenCalledWith(
         tokenConfig.refreshTokenName,
         'REFRESH_TOKEN',
-        expect.objectContaining({ expires: expect.any(Date) })
+        expect.objectContaining({
+          expires: new Date(REFRESH_TOKEN_EXP * 1000),
+        })
+      );
+    });
+
+    it('should fall back to one day when the decoded token has no exp', () => {
+      (jwtService.decode as jest.Mock).mockReturnValueOnce(null);
+
+      service.addRefreshTokenToResponse(mockResponse, 'REFRESH_TOKEN');
+
+      expect(mockResponse.cookie).toHaveBeenCalledWith(
+        tokenConfig.refreshTokenName,
+        'REFRESH_TOKEN',
+        expect.objectContaining({
+          expires: new Date(MOCK_DATE.getTime() + 24 * 60 * 60 * 1000),
+        })
       );
     });
   });

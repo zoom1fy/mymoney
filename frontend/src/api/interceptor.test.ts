@@ -109,5 +109,76 @@ describe('axios interceptors', () => {
       try { await rejectedAuthResponse(error) } catch { /* expected */ }
       expect(mockRemoveTokenStorage).toHaveBeenCalled()
     })
+
+    it('does not retry or refresh again when the request is already a retry', async () => {
+      const error = {
+        response: { status: 401, data: {} },
+        config: { isRetry: true },
+      }
+
+      await expect(rejectedAuthResponse(error)).rejects.toBe(error)
+      expect(mockGetNewTokens).not.toHaveBeenCalled()
+      expect(mockRemoveTokenStorage).not.toHaveBeenCalled()
+    })
+
+    it('shares one refresh call across concurrent 401s and retries each request', async () => {
+      const mod = await import('./interceptor')
+      const requestSpy = vi
+        .spyOn(mod.axiosWithAuth, 'request')
+        .mockResolvedValue({ data: 'retried' } as any)
+
+      let resolveRefresh!: () => void
+      mockGetNewTokens.mockReturnValue(
+        new Promise<void>(resolve => {
+          resolveRefresh = resolve
+        })
+      )
+
+      const error1 = {
+        response: { status: 401, data: {} },
+        config: { isRetry: false, url: '/first' },
+      }
+      const error2 = {
+        response: { status: 401, data: {} },
+        config: { isRetry: false, url: '/second' },
+      }
+
+      const first = rejectedAuthResponse(error1)
+      const second = rejectedAuthResponse(error2)
+
+      expect(mockGetNewTokens).toHaveBeenCalledTimes(1)
+      resolveRefresh()
+
+      await expect(first).resolves.toEqual({ data: 'retried' })
+      await expect(second).resolves.toEqual({ data: 'retried' })
+      expect(mockGetNewTokens).toHaveBeenCalledTimes(1)
+      expect(requestSpy).toHaveBeenCalledTimes(2)
+      expect(requestSpy).toHaveBeenCalledWith(expect.objectContaining({ url: '/first', isRetry: true }))
+      expect(requestSpy).toHaveBeenCalledWith(expect.objectContaining({ url: '/second', isRetry: true }))
+
+      requestSpy.mockRestore()
+    })
+
+    it('clears the pending refresh after success so a later 401 refreshes again', async () => {
+      const mod = await import('./interceptor')
+      const requestSpy = vi
+        .spyOn(mod.axiosWithAuth, 'request')
+        .mockResolvedValue({ data: 'retried' } as any)
+      mockGetNewTokens.mockResolvedValue({ accessToken: 'new' })
+
+      await rejectedAuthResponse({
+        response: { status: 401, data: {} },
+        config: { isRetry: false, url: '/one' },
+      })
+      await rejectedAuthResponse({
+        response: { status: 401, data: {} },
+        config: { isRetry: false, url: '/two' },
+      })
+
+      expect(mockGetNewTokens).toHaveBeenCalledTimes(2)
+      expect(requestSpy).toHaveBeenCalledTimes(2)
+
+      requestSpy.mockRestore()
+    })
   })
 })

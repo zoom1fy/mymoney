@@ -17,11 +17,11 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { AuthService } from './auth.service';
 
-@Throttle({ default: { ttl: 60000, limit: 5 } }) // 5 requests per minute per IP for all auth endpoints
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  @Throttle({ default: { ttl: 60000, limit: 5 } }) // 5 requests per minute per IP
   @UsePipes(new ValidationPipe())
   @HttpCode(200)
   @Post('login')
@@ -32,6 +32,7 @@ export class AuthController {
     return response;
   }
 
+  @Throttle({ default: { ttl: 60000, limit: 5 } }) // 5 requests per minute per IP
   @UsePipes(new ValidationPipe())
   @HttpCode(201)
   @Post('register')
@@ -39,6 +40,7 @@ export class AuthController {
     return this.authService.register(dto);
   }
 
+  @Throttle({ default: { ttl: 60000, limit: 5 } }) // 5 requests per minute per IP
   @UsePipes(new ValidationPipe())
   @HttpCode(200)
   @Post('verify-email')
@@ -49,6 +51,7 @@ export class AuthController {
     return response;
   }
 
+  @Throttle({ default: { ttl: 60000, limit: 5 } }) // 5 requests per minute per IP
   @UsePipes(new ValidationPipe())
   @HttpCode(200)
   @Post('resend-code')
@@ -56,6 +59,7 @@ export class AuthController {
     return this.authService.resendCode(dto.email);
   }
 
+  @Throttle({ default: { ttl: 60000, limit: 5 } }) // 5 requests per minute per IP
   @UsePipes(new ValidationPipe())
   @HttpCode(200)
   @Post('forgot-password')
@@ -63,6 +67,7 @@ export class AuthController {
     return this.authService.forgotPassword(dto.email);
   }
 
+  @Throttle({ default: { ttl: 60000, limit: 5 } }) // 5 requests per minute per IP
   @UsePipes(new ValidationPipe())
   @HttpCode(200)
   @Post('reset-password')
@@ -70,6 +75,9 @@ export class AuthController {
     return this.authService.resetPassword(dto.email, dto.code, dto.password);
   }
 
+  // Higher limit than the other auth routes: access tokens are refreshed
+  // automatically and several open tabs can refresh around the same time.
+  @Throttle({ default: { ttl: 60000, limit: 60 } }) // 60 requests per minute per IP
   @HttpCode(200)
   @Post('login/access-token')
   // Reads the refresh token from httpOnly cookie (not body) for XSS protection
