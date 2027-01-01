@@ -10,7 +10,7 @@ import {
   useState,
   type PropsWithChildren
 } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { dashboardService } from '@/services/dashboard.service'
 import { syncRatesIfNeeded } from '@/services/local/rates.service'
@@ -78,6 +78,9 @@ export function DashboardProvider({ children }: PropsWithChildren) {
   const { data, isLoading } = useQuery({
     queryKey: ['dashboard', from, to],
     queryFn: () => dashboardService.getDashboard(from, to),
+    // Keep the current dashboard visible while a new range loads so changing
+    // dates does not blank the chart, sidebar and picker into skeletons.
+    placeholderData: keepPreviousData,
     staleTime: 1000 * 60
   })
 

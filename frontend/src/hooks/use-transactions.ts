@@ -3,6 +3,7 @@
 import {
   InfiniteData,
   QueryKey,
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -25,6 +26,8 @@ export function useTransactionsForPeriod(from: Date, to: Date, enabled = true) {
   return useQuery<ITransaction[]>({
     queryKey: ['transactions-period', from.toISOString(), to.toISOString()],
     queryFn: () => transactionService.getForPeriod(from, to),
+    // Avoid flashing an empty list while the new date range is loading.
+    placeholderData: keepPreviousData,
     staleTime: 1000 * 60,
     enabled
   })

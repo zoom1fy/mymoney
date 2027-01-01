@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 
 import {
@@ -115,30 +115,7 @@ export function useAccountModal({
   }
 
   const selectedIcon = watch('icon')
-  const selectedName = watch('name')
   const isLoading = isCreating || isUpdating || isDeleting
-
-  // Block submit until a name and an icon are chosen
-  const canSubmit = !!selectedIcon && selectedName.trim().length > 0
-
-  const formRef = useRef<HTMLDivElement>(null)
-  const [formHeight, setFormHeight] = useState<number | undefined>(undefined)
-
-  // Remeasure when the dialog opens because the form is only mounted then
-  useEffect(() => {
-    if (!isOpen) return
-
-    const el = formRef.current
-    if (!el) return
-
-    const observer = new ResizeObserver(entries => {
-      for (const entry of entries) {
-        setFormHeight(entry.contentRect.height)
-      }
-    })
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [isOpen])
 
   return {
     isEdit,
@@ -156,9 +133,6 @@ export function useAccountModal({
     selectedIcon,
     isDeleting,
     isLoading,
-    canSubmit,
-    formRef,
-    formHeight,
     submitForm: handleSubmit(onSubmit)
   }
 }

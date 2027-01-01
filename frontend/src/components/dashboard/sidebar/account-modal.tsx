@@ -2,6 +2,7 @@
 
 import { Pencil, Plus } from 'lucide-react'
 import { ReactNode } from 'react'
+import { Control, useWatch } from 'react-hook-form'
 
 import { AccentButton } from '@/components/ui/buttons/accent-button'
 import { GlassCard } from '@/components/ui/cards/glass-card'
@@ -14,7 +15,7 @@ import {
   DialogTrigger
 } from '@/components/ui/shadui/dialog'
 
-import { IAccount } from '@/types/account.type'
+import { IAccount, ICreateAccount } from '@/types/account.type'
 
 import { ConfirmAlert } from '../../ui/dialogs/confirm-alert'
 import { AccountFormFields } from './account-form-fields'
@@ -24,6 +25,48 @@ interface Props {
   mode?: 'create' | 'edit'
   account?: IAccount
   trigger?: ReactNode
+}
+
+// Isolated so typing the name only re-renders the action buttons, not the form
+// and the icon grid.
+function AccountFormActions({
+  control,
+  isEdit,
+  isLoading,
+  onCancel
+}: {
+  control: Control<ICreateAccount>
+  isEdit: boolean
+  isLoading: boolean
+  onCancel: () => void
+}) {
+  const [name, icon] = useWatch({ control, name: ['name', 'icon'] })
+  const canSubmit = !!icon && (name ?? '').trim().length > 0
+
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:gap-6">
+      <AccentButton
+        className="h-14 sm:flex-1"
+        disabled={!canSubmit || isLoading}
+        size="lg"
+        type="submit"
+        variant="outline"
+      >
+        {isEdit ? 'Сохранить' : 'Создать'}
+      </AccentButton>
+
+      <AccentButton
+        className="h-14 sm:flex-1"
+        disabled={isLoading}
+        size="lg"
+        type="button"
+        variant="outline"
+        onClick={onCancel}
+      >
+        Отмена
+      </AccentButton>
+    </div>
+  )
 }
 
 export function AccountModal({ mode = 'create', account, trigger }: Props) {
@@ -43,9 +86,6 @@ export function AccountModal({ mode = 'create', account, trigger }: Props) {
     selectedIcon,
     isDeleting,
     isLoading,
-    canSubmit,
-    formRef,
-    formHeight,
     submitForm
   } = useAccountModal({ mode, account })
 
@@ -104,34 +144,16 @@ export function AccountModal({ mode = 'create', account, trigger }: Props) {
             <AccountFormFields
               currencies={currencies}
               form={form}
-              formHeight={formHeight}
-              formRef={formRef}
               isEdit={isEdit}
               selectedIcon={selectedIcon}
             />
 
-            <div className="flex flex-col gap-3 sm:flex-row sm:gap-6">
-              <AccentButton
-                className="h-14 sm:flex-1"
-                disabled={!canSubmit || isLoading}
-                size="lg"
-                type="submit"
-                variant="outline"
-              >
-                {isEdit ? 'Сохранить' : 'Создать'}
-              </AccentButton>
-
-              <AccentButton
-                className="h-14 sm:flex-1"
-                disabled={isLoading}
-                size="lg"
-                type="button"
-                variant="outline"
-                onClick={() => setIsOpen(false)}
-              >
-                Отмена
-              </AccentButton>
-            </div>
+            <AccountFormActions
+              control={form.control}
+              isEdit={isEdit}
+              isLoading={isLoading}
+              onCancel={() => setIsOpen(false)}
+            />
 
             <ConfirmAlert
               cancelText="Отмена"

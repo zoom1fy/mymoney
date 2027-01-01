@@ -1,6 +1,7 @@
 'use client'
 
 import { LucideIcon } from 'lucide-react'
+import { memo } from 'react'
 
 import { ScrollArea } from '@/components/ui/shadui/scroll-area'
 
@@ -17,7 +18,8 @@ interface Props<TIconName extends string> {
 }
 
 // Scrollable grid of selectable icons used for accounts, categories and similar entities.
-export function IconPicker<TIconName extends string>({
+// Memoized so form state updates elsewhere do not re-render every icon.
+function IconPickerComponent<TIconName extends string>({
   icons,
   value,
   onChange,
@@ -61,3 +63,5 @@ export function IconPicker<TIconName extends string>({
     </ScrollArea>
   )
 }
+
+export const IconPicker = memo(IconPickerComponent) as typeof IconPickerComponent

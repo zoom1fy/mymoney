@@ -8,7 +8,7 @@ import {
   Palette,
   Wallet
 } from 'lucide-react'
-import { RefObject } from 'react'
+import { useCallback } from 'react'
 import { UseFormReturn } from 'react-hook-form'
 import { NumericFormat } from 'react-number-format'
 
@@ -40,8 +40,6 @@ import { cn } from '@/lib/cn'
 interface Props {
   currencies: ICurrency[]
   form: UseFormReturn<ICreateAccount>
-  formHeight: number | undefined
-  formRef: RefObject<HTMLDivElement | null>
   isEdit: boolean
   selectedIcon: string | undefined
 }
@@ -53,8 +51,6 @@ const containerClasses = 'w-full min-w-0 space-y-2'
 export function AccountFormFields({
   currencies,
   form,
-  formHeight,
-  formRef,
   isEdit,
   selectedIcon
 }: Props) {
@@ -64,10 +60,14 @@ export function AccountFormFields({
     setValue,
     formState: { errors }
   } = form
+  const handleIconChange = useCallback(
+    (icon: string) => setValue('icon', icon as ICreateAccount['icon']),
+    [setValue]
+  )
 
   return (
     <div className="grid gap-8 md:grid-cols-2">
-      <div className="self-start space-y-4" ref={formRef}>
+      <div className="space-y-4">
         <div className={containerClasses}>
           <Label className="text-base font-medium ml-1 flex items-center gap-2">
             <Wallet className="size-4 opacity-70" /> Название
@@ -235,10 +235,7 @@ export function AccountFormFields({
         </div>
       </div>
 
-      <div
-        className="flex flex-col"
-        style={formHeight ? { height: formHeight } : undefined}
-      >
+      <div className="flex flex-col">
         <Label className="text-base font-medium ml-1 mb-2 flex items-center gap-2">
           <Palette className="size-4 opacity-70" /> Иконка
         </Label>
@@ -247,7 +244,7 @@ export function AccountFormFields({
           icons={accountIcons}
           scrollAreaClassName="flex-1 min-h-0 max-h-[17rem]"
           value={selectedIcon}
-          onChange={icon => setValue('icon', icon)}
+          onChange={handleIconChange}
         />
       </div>
     </div>
