@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3] - 2027-01-02
+
 ### Performance
 
 - Exchange rates are cached briefly and provider requests now time out; rate
@@ -26,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   standalone output and Bun-based backend builds with Node runtime.
 - Backend reference-data seeding is memoized and parallel, shutdown hooks clean
   up resources, and transaction ownership filters use the direct user column.
+- The dashboard donut chart is now a custom animated SVG ring with synchronized
+  category hover states, adaptive center text for large amounts, and accurate
+  hit zones for small slices. Range changes keep previous data visible instead
+  of flashing skeletons, and the account modal no longer re-renders its icon
+  picker on every keystroke.
+- The calendar marks today with an accent number and dot instead of a filled
+  square cell.
 
 ### Fixed
 
@@ -218,7 +227,8 @@ pipeline that builds and publishes both.
 - Licensed under AGPL-3.0.
 - The user interface is in Russian; the API and the README are in English.
 
-[Unreleased]: https://github.com/zoom1fy/mymoney/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/zoom1fy/mymoney/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/zoom1fy/mymoney/releases/tag/v0.1.3
 [0.1.2]: https://github.com/zoom1fy/mymoney/releases/tag/v0.1.2
 [0.1.1]: https://github.com/zoom1fy/mymoney/releases/tag/v0.1.1
 [0.1.0]: https://github.com/zoom1fy/mymoney/releases/tag/v0.1.0
