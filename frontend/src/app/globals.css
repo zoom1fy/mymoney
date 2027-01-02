@@ -368,9 +368,3 @@
 .animate-ios-wiggle {
   animation: ios-wiggle 0.35s infinite ease-in-out;
 }
-
-.recharts-wrapper *:focus {
-  outline: none !important;
-  box-shadow: none !important;
-  border: none !important;
-}

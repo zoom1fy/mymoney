@@ -10,12 +10,13 @@ import { CategoryItem } from './category-item'
 import { CategoryItemSkeleton } from './category-item-skeleton'
 import { CategoryModal } from './category-modal'
 
-interface Props {
+interface CategoryGridProps {
   categories: ICategory[]
   isExpense: boolean
   isEditMode: boolean
   donutData?: { id: number; value: number; color?: string }[]
   isLoading?: boolean
+  activeCategoryId?: number | null
 }
 
 export function CategoryGrid({
@@ -23,13 +24,20 @@ export function CategoryGrid({
   isExpense,
   isEditMode,
   donutData,
-  isLoading
-}: Props) {
-  const filteredCategories = categories.filter(c => c.isExpense === isExpense)
-  const rootCategories = filteredCategories.filter(c => !c.parentId)
+  isLoading,
+  activeCategoryId
+}: CategoryGridProps) {
+  const filteredCategories = categories.filter(category => category.isExpense === isExpense)
+  const rootCategories = filteredCategories.filter(category => !category.parentId)
+  // Only dim the grid when the hovered slice maps to a visible category.
+  const effectiveActiveId =
+    activeCategoryId != null &&
+    rootCategories.some(category => category.id === activeCategoryId)
+      ? activeCategoryId
+      : null
 
-  const dataMap = new Map(
-    donutData?.map(d => [d.id, { amount: d.value, color: d.color }]) || []
+  const donutSummaryByCategoryId = new Map(
+    donutData?.map(entry => [entry.id, { amount: entry.value, color: entry.color }]) || []
   )
 
   const [editCategory, setEditCategory] = useState<ICategory | null>(null)
@@ -43,37 +51,39 @@ export function CategoryGrid({
       <div className="h-[560px] grow overflow-y-auto pr-2 pt-1">
         <div className="grid grid-cols-3 gap-6">
           {isLoading
-            ? // Loading state: show skeleton placeholders
-              Array.from({ length: skeletonCount }).map((_, index) => (
+            ? Array.from({ length: skeletonCount }).map((_, index) => (
                 <CategoryItemSkeleton key={`skeleton-${index}`} />
               ))
-            : // Actual categories
-              rootCategories.map(cat => {
-                const info = dataMap.get(cat.id) || {
+            : rootCategories.map(category => {
+                const summary = donutSummaryByCategoryId.get(category.id) || {
                   amount: 0,
                   color: undefined
                 }
 
                 return (
                   <CategoryItem
-                    amount={info.amount}
-                    color={info.color}
+                    amount={summary.amount}
+                    color={summary.color}
+                    icon={category.icon}
+                    isActive={effectiveActiveId === category.id}
+                    isDimmed={
+                      effectiveActiveId !== null &&
+                      effectiveActiveId !== category.id
+                    }
                     isEditMode={isEditMode}
-                    icon={cat.icon}
-                    key={cat.id}
-                    name={cat.name}
+                    key={category.id}
+                    name={category.name}
                     onClick={() => {
                       if (isEditMode) {
-                        setEditCategory(cat)
+                        setEditCategory(category)
                       } else {
-                        setTransactionCategory(cat)
+                        setTransactionCategory(category)
                       }
                     }}
                   />
                 )
               })}
 
-          {/* Add button shown only after data has loaded */}
           {!isLoading && (
             <CategoryModal
               isExpense={isExpense}
@@ -105,8 +115,8 @@ export function CategoryGrid({
         <TransactionModal
           category={transactionCategory}
           isExpense={isExpense}
-          mode="create"
           isOpen={!!transactionCategory}
+          mode="create"
           onOpenChange={open => {
             if (!open) setTransactionCategory(null)
           }}

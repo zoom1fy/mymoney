@@ -11,12 +11,13 @@ import { CategoryGrid } from './category-grid'
 import { CategoryToggle } from './category-toggle'
 import { EditModeButton } from './edit-mode-button'
 
-interface Props {
+interface CategoriesPanelProps {
   isExpense: boolean
   onExpenseChange: (value: boolean) => void
   donutData?: DonutItem[]
   categories: ICategory[]
   isLoading?: boolean
+  activeCategoryId?: number | null
 }
 
 export function CategoriesPanel({
@@ -24,8 +25,9 @@ export function CategoriesPanel({
   onExpenseChange,
   donutData,
   categories,
-  isLoading
-}: Props) {
+  isLoading,
+  activeCategoryId
+}: CategoriesPanelProps) {
   const [isEditMode, setIsEditMode] = useState(false)
 
   return (
@@ -38,7 +40,6 @@ export function CategoriesPanel({
               onChange={onExpenseChange}
             />
           </div>
-          {/* Archive / edit mode buttons */}
           <ArchiveModal isExpense={isExpense} />
           <EditModeButton
             isActive={isEditMode}
@@ -47,6 +48,7 @@ export function CategoriesPanel({
         </div>
 
         <CategoryGrid
+          activeCategoryId={activeCategoryId}
           categories={categories}
           donutData={donutData}
           isEditMode={isEditMode}

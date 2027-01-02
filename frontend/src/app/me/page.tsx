@@ -23,22 +23,24 @@ export default function DashboardPage() {
   } = useDashboard()
 
   const [isTransactionListOpen, setIsTransactionListOpen] = useState(false)
+  const [activeCategoryId, setActiveCategoryId] = useState<number | null>(null)
   const [modalRange, setModalRange] = useState({
     from: new Date(from),
     to: new Date(to)
   })
 
   useEffect(() => {
-    const handleOpenTx = () => setIsTransactionListOpen(true)
-    window.addEventListener('open-transactions', handleOpenTx)
+    // Listen for the header action that opens the transaction history modal.
+    const handleOpenTransactions = () => setIsTransactionListOpen(true)
+    window.addEventListener('open-transactions', handleOpenTransactions)
 
     return () => {
-      window.removeEventListener('open-transactions', handleOpenTx)
+      window.removeEventListener('open-transactions', handleOpenTransactions)
     }
   }, [])
 
   const categories = useMemo(
-    () => allCategories.filter(c => c.isExpense === isExpense),
+    () => allCategories.filter(category => category.isExpense === isExpense),
     [allCategories, isExpense]
   )
 
@@ -48,27 +50,43 @@ export default function DashboardPage() {
     isTransactionListOpen
   )
 
+  const handleRangeChange = (nextRange: { from: Date; to: Date }) => {
+    // Drop the hovered category before the new summary arrives.
+    setActiveCategoryId(null)
+    setRange(nextRange.from, nextRange.to)
+  }
+
+  const handleExpenseChange = (nextIsExpense: boolean) => {
+    setActiveCategoryId(null)
+    setIsExpense(nextIsExpense)
+  }
+
+  const handleCloseTransactionList = () => setIsTransactionListOpen(false)
+
   return (
     <div className="flex grow flex-col">
       <div className="flex grow flex-col gap-8 xl:flex-row xl:gap-8">
         <div className="flex grow min-w-0 flex-col rounded-2xl border bg-card/50 p-6 lg:p-10">
           <TransactionsDonutChart
+            activeId={activeCategoryId}
             donutData={donutData}
             isExpense={isExpense}
             isLoading={isLoading}
             range={{ from: new Date(from), to: new Date(to) }}
             total={total}
-            onRangeChange={range => setRange(range.from, range.to)}
+            onActiveChange={setActiveCategoryId}
+            onRangeChange={handleRangeChange}
           />
         </div>
 
         <div className="flex w-full shrink-0 flex-col xl:w-115">
           <CategoriesPanel
+            activeCategoryId={activeCategoryId}
             categories={categories}
             donutData={donutData}
             isExpense={isExpense}
             isLoading={isLoading}
-            onExpenseChange={setIsExpense}
+            onExpenseChange={handleExpenseChange}
           />
         </div>
       </div>
@@ -78,7 +96,7 @@ export default function DashboardPage() {
         isOpen={isTransactionListOpen}
         range={modalRange}
         transactions={modalTransactions}
-        onClose={() => setIsTransactionListOpen(false)}
+        onClose={handleCloseTransactionList}
         onRangeChange={setModalRange}
       />
     </div>
